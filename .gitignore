@@ -1,0 +1,32 @@
+# Python environments and generated files
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Flask instance data and SQLite databases, including journal files
+instance/
+*.sqlite3*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+
+# Local settings, credentials and private keys
+.env
+.env.*
+.flaskenv
+*.env
+secrets/
+secrets.*
+credentials*.json
+client_secret*.json
+token.json
+token.pickle
+*.pem
+*.key
+*.p12
+*.pfx
+*.log

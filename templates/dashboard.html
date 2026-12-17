@@ -1,0 +1,104 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/static/icon.svg"><title>Dashboard | Internship Tracker</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+{% macro icon(name) -%}
+<svg aria-hidden="true" viewBox="0 0 24 24"><use href="#{{ name }}"/></svg>
+{%- endmacro %}
+<svg style="display:none" aria-hidden="true">
+  <symbol id="layers"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="Total"><rect x="2" y="7" width="20" height="14" rx="3"/><path d="M8 7V4q0-1 1-1h6q1 0 1 1v3M2 12q10 5 20 0M12 13v3"/></symbol>
+  <symbol id="Applied"><path d="M21 3 3 10l8 3 3 8zM11 13 21 3"/></symbol>
+  <symbol id="Interview"><path d="M21 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4zM8 9h8M8 13h5"/></symbol>
+  <symbol id="Offer"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+  <symbol id="Rejected"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+  <symbol id="plus"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="edit"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></symbol>
+  <symbol id="trash"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="filter"><path d="M3 6h18M6 12h12M9 18h6"/></symbol>
+</svg>
+<header><div class="wrap bar">
+  <a class="brand" href="/"><span>{{ icon('layers') }}</span>Internship Tracker</a>
+  <small><i></i>Local workspace</small>
+</div></header>
+<main class="wrap">
+  <div class="heading">
+    <div><h1>Dashboard</h1><p>Track your internship applications and progress.</p></div>
+    <button class="primary" id="add">{{ icon('plus') }} Add application</button>
+  </div>
+  <nav aria-label="Filter by application status">
+    {% for key, label in [('Total','Total applications'),('Applied','Applied'),('Interview','Interviews'),('Offer','Offers'),('Rejected','Rejected')] %}
+      {% set value = '' if key == 'Total' else key %}
+      <a class="stat {{ key }}" href="{{ url_for('dashboard', status=value) if value else '/' }}"
+         {% if selected == value %}aria-current="page"{% endif %}>
+        <span class="tile">{{ icon(key) }}</span>
+        <span>{{ label }}</span><strong>{{ total if not value else counts.get(key, 0) }}</strong>
+      </a>
+    {% endfor %}
+  </nav>
+  <section>
+    <div class="toolbar">
+      <h2>Applications <span>{{ rows|length }}</span></h2>
+      <label class="filter">{{ icon('filter') }}
+        <select aria-label="Filter by status" id="filter-select">
+          <option value="">All statuses</option>
+          {% for status in statuses %}
+          <option {% if status == selected %}selected{% endif %}>{{ status }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <table>
+      <thead><tr><th>Company</th><th>Position</th><th>Application date</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td><b>{{ row.company }}</b></td>
+          <td>{{ row.position }}</td>
+          <td>{{ row.applied_on|display_date }}</td>
+          <td><span class="badge {{ row.status }}"><i></i>{{ row.status }}</span></td>
+          <td><div class="actions">
+            <button class="edit" data-row='{{ dict(row)|tojson }}' data-url="{{ url_for('save', application_id=row.id) }}" aria-label="Edit {{ row.company }}">{{ icon('edit') }}</button>
+            <form method="post" action="{{ url_for('delete', application_id=row.id) }}" data-company="{{ row.company }}">
+              <input type="hidden" name="token" value="{{ session.token }}">
+              <button aria-label="Delete {{ row.company }}">{{ icon('trash') }}</button>
+            </form>
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if not rows %}
+    <div class="empty">
+      <div class="art">{{ icon('Total') }}</div>
+      {% if selected %}
+        <h3>No applications with this status</h3><a href="/">Show all applications</a>
+      {% else %}
+        <h3>No applications yet</h3>
+        <p>Add your first application to start tracking your progress.</p>
+        <button id="first">{{ icon('plus') }} Add your first application</button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+</main>
+<dialog aria-labelledby="title">
+  <form id="editor" method="post" action="{{ url_for('save') }}">
+    <h2 id="title">Add application</h2>
+    <input type="hidden" name="token" value="{{ session.token }}">
+    <label>Company name<input name="company" maxlength="100" required pattern=".*\S.*" placeholder="Company" autofocus></label>
+    <label>Position<input name="position" maxlength="100" required pattern=".*\S.*" placeholder="Internship title"></label>
+    <label>Application date<input type="date" name="applied_on" value="{{ today }}" required></label>
+    <label>Status<select name="status">{% for status in statuses %}<option>{{ status }}</option>{% endfor %}</select></label>
+    <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save application</button></div>
+  </form>
+</dialog>
+</body>
+</html>
+

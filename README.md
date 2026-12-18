@@ -121,7 +121,7 @@ Restart Flask after updating the code. The first database connection creates the
 ### Forward messages from n8n
 
 1. Set up a [Gmail Trigger](https://docs.n8n.io/integrations/builtin/trigger-nodes/n8n-nodes-base.gmailtrigger/) in n8n for relevant incoming messages. Inspect a sample message to find its ID, sender and subject.
-2. Use your workflow rules to suggest exactly one of Applied, Interview, Offer or Rejected. Skip unrelated messages and messages without a usable suggestion.
+2. Use Applied, Interview, Offer or Rejected for clear suggestions. For relevant emails with an uncertain outcome, send `"status": "Needs review"`. Skip unrelated messages.
 3. Add an HTTP Request node. For n8n running directly on this PC, use POST to `http://127.0.0.1:5000/api/email-events`. Reuse the **Header Auth** credential with the header name `X-API-Key`. The same networking restrictions described above apply.
 4. Enable **Send Body**, choose **JSON** and map exactly four fields using **Using Fields Below**. Use Gmail's individual message ID for message_id. A thread ID would group separate replies together. Set sender to the From text, subject to the subject line and status to the suggested status. Send strings only.
 5. To try it manually, use **Using JSON** with the following example. A successful request creates a persistent inbox entry.
@@ -150,7 +150,9 @@ All deliveries require a valid key and the four valid fields. If the suggestion 
 ### Review suggestions
 
 - Click **Refresh** in Gmail Inbox to see messages already forwarded to Flask. Refreshing does not contact Gmail.
-- Click **Review** and select an existing application by company, role, date and ID. All applications are available even when the table is filtered. Add an application first if the list is empty.
+- Click **Review** and select an existing application by company, role, date and ID. All applications are available even when the table is filtered. You can also choose **Create new application**, even when the list is empty.
+- Enter the company, position and actual application date. The date starts blank. Confirm the suggested status or choose a valid status for **Needs review**, then click **Create application**. This saves the new application and marks the email reviewed together. If the company, position and date match an existing record, select that record instead. A failed submission leaves the email pending.
+- For **Needs review**, choose an application and explicitly select Applied, Interview, Offer or Rejected. The inbox records your chosen status on approval. Only the email endpoint accepts Needs review.
 - Compare the current and suggested statuses. **Cancel** leaves the email pending. **Apply status** changes only the selected application's status and marks the email as applied in one database transaction. The dashboard returns to the full list.
 - Each suggestion can be applied once. If another tab changed the application, refresh and review again. Use the application editor to correct a status afterward.
 

@@ -164,7 +164,7 @@ class TrackerTests(unittest.TestCase):
         created = self.send_email()
         self.assertEqual(created.status_code, 201)
         emails, applications = self.inbox_state()
-        for status in ("Interview", "Offer", "Offer", "Rejected"):
+        for status in ("Interview", "Needs review", "Offer", "Offer", "Rejected"):
             retry = self.send_email(status=status, sender="Other", subject="Different")
             self.assertEqual(retry.status_code, 200)
             self.assertEqual(retry.json, created.json)
@@ -185,3 +185,80 @@ class TrackerTests(unittest.TestCase):
         form["suggested_status"] = "Offer"
         self.assertEqual(self.client.post(url, data=form).status_code, 302)
         self.assertEqual(self.inbox_state()[1][0]["status"], "Offer")
+
+    def test_manual_status_required_for_uncertain_email(self):
+        self.client.post("/add", data=self.data)
+        self.assertEqual(self.send_email(status="Needs review").status_code, 201)
+        page = self.client.get("/").text
+        self.assertIn("Needs review", page)
+        snapshot = page.split('data-snapshot="')[1].split('"')[0]
+        form = dict(application_id=1, token=self.data["token"], snapshot=snapshot,
+                    suggested_status="Needs review")
+        url = "/inbox/1/apply"
+        before = self.inbox_state()
+        for extra in [{}, {"manual_status": ""}, {"manual_status": "Needs review"},
+                      {"manual_status": "Invalid"}]:
+            self.assertEqual(self.client.post(url, data=form | extra).status_code, 400)
+            self.assertEqual(self.inbox_state(), before)
+        form["manual_status"] = "Interview"
+        self.assertEqual(self.client.post(url, data=form).status_code, 302)
+        emails, applications = self.inbox_state()
+        self.assertEqual(applications[0]["status"], "Interview")
+        self.assertEqual(emails[0]["status"], "Interview")
+        self.assertIsNotNone(emails[0]["applied_to"])
+        self.assertEqual(self.send_email(status="Needs review").json["review"], "reviewed")
+        self.assertEqual(self.inbox_state(), (emails, applications))
+
+    def test_needs_review_is_never_an_application_status(self):
+        self.client.post("/add", data=self.data)
+        before = self.inbox_state()
+        self.assertEqual(self.api_post(status="Needs review").status_code, 400)
+        for url in ["/add", "/edit/1"]:
+            form = self.data | {"status": "Needs review"}
+            self.assertEqual(self.client.post(url, data=form).status_code, 400)
+        self.assertEqual(self.inbox_state(), before)
+
+    def new_from_email(self, **changes):
+        form = dict(self.data, application_id="new", suggested_status="Interview",
+                    confirm_status="yes")
+        return self.client.post("/inbox/1/apply", data=form | changes)
+
+    def test_create_from_first_email(self):
+        self.send_email()
+        self.assertIn(b'class="review"', self.client.get("/").data)
+        self.assertEqual(self.new_from_email().status_code, 302)
+        emails, apps = self.inbox_state()
+        self.assertEqual(apps, [dict(id=1, company="Northwind", position="Data Intern",
+                                     applied_on="2026-05-10", status="Interview")])
+        self.assertIn("Northwind", emails[0]["applied_to"])
+        self.assertEqual(self.new_from_email(company="Other").status_code, 409)
+        self.assertEqual(self.send_email().json["review"], "reviewed")
+        self.assertEqual(self.inbox_state(), (emails, apps))
+
+    def test_create_requires_valid_data_and_confirmation(self):
+        self.send_email()
+        before = self.inbox_state()
+        for field in ("applied_on", "company", "position", "confirm_status", "token"):
+            self.assertEqual(self.new_from_email(**{field: ""}).status_code, 400)
+        self.assertEqual(self.new_from_email(applied_on="2026-02-30").status_code, 400)
+        self.assertEqual(self.new_from_email(suggested_status="Offer").status_code, 409)
+        self.assertEqual(self.inbox_state(), before)
+
+    def test_create_duplicate_leaves_email_pending(self):
+        self.client.post("/add", data=self.data)
+        self.send_email()
+        before = self.inbox_state()
+        result = self.new_from_email(company=" NORTHWIND ", position="data intern ")
+        self.assertEqual(result.status_code, 409)
+        self.assertEqual(self.inbox_state(), before)
+        self.assertEqual(self.new_from_email(applied_on="2026-05-11").status_code, 302)
+
+    def test_create_from_needs_review(self):
+        self.send_email(status="Needs review")
+        form = dict(suggested_status="Needs review", confirm_status="")
+        self.assertEqual(self.new_from_email(**form).status_code, 400)
+        result = self.new_from_email(**form, manual_status="Offer")
+        self.assertEqual(result.status_code, 302)
+        emails, apps = self.inbox_state()
+        self.assertEqual(apps[0]["status"], "Offer")
+        self.assertIsNotNone(emails[0]["applied_to"])

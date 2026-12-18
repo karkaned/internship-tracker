@@ -17,6 +17,7 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
 )
 STATUSES = ("Applied", "Interview", "Offer", "Rejected")
+SUGGESTIONS = STATUSES + ("Needs review",)
 
 
 def get_db():
@@ -143,6 +144,16 @@ def insert_application(db, values):
     """, values).lastrowid
 
 
+def application_exists(db, values):
+    company, position, applied_on, _ = values
+    rows = db.execute(
+        "SELECT company, position FROM applications WHERE applied_on=?", (applied_on,)
+    )
+    return any(row["company"].strip().casefold() == company.casefold()
+               and row["position"].strip().casefold() == position.casefold()
+               for row in rows)
+
+
 @app.post("/api/applications")
 def create_application():
     data = request.get_json()
@@ -161,13 +172,8 @@ def create_application():
     db = get_db()
     with db:
         db.execute("BEGIN IMMEDIATE")
-        rows = db.execute(
-            "SELECT company, position FROM applications WHERE applied_on=?", (applied_on,)
-        )
-        for row in rows:
-            if (row["company"].strip().casefold() == company.casefold()
-                    and row["position"].strip().casefold() == position.casefold()):
-                return {"error": "Application already exists."}, 409
+        if application_exists(db, values):
+            return {"error": "Application already exists."}, 409
         new_id = insert_application(db, values)
     return {"id": new_id, "company": company, "position": position,
             "application_date": applied_on, "status": status}, 201
@@ -186,8 +192,8 @@ def create_email_event():
         if any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in value):
             return {"error": f"Invalid characters in {field}."}, 400
         data[field] = value.strip()
-    if data["status"] not in STATUSES:
-        return {"error": "status must be one of " + ", ".join(STATUSES) + "."}, 400
+    if data["status"] not in SUGGESTIONS:
+        return {"error": "status must be one of " + ", ".join(SUGGESTIONS) + "."}, 400
 
     db = get_db()
     with db:
@@ -213,26 +219,49 @@ def create_email_event():
 
 @app.post("/inbox/<int:event_id>/apply")
 def apply_email(event_id):
-    application_id = request.form.get("application_id", type=int)
-    if not application_id or not 0 < application_id < 2**63:
-        abort(400, "Select an application.")
+    creating = request.form.get("application_id") == "new"
     db = get_db()
-    # Claim the suggestion and change the application in one transaction.
+    # Checking, creating or updating, and reviewing must succeed together.
     with db:
         db.execute("BEGIN IMMEDIATE")
         email = db.execute("SELECT * FROM email_events WHERE id=?", (event_id,)).fetchone()
-        target = db.execute("SELECT * FROM applications WHERE id=?", (application_id,)).fetchone()
-        if not email or not target:
-            abort(404, "Email or application no longer exists.")
+        if not email:
+            abort(404, "Email no longer exists.")
         if email["applied_to"] is not None:
             abort(409, "This suggestion was already applied.")
         if request.form.get("suggested_status") != email["status"]:
             abort(409, "Suggestion changed. Refresh and review the new status.")
-        if request.form.get("snapshot") != application_snapshot(target):
-            abort(409, "Application changed. Refresh and review the suggestion again.")
-        db.execute("UPDATE applications SET status=? WHERE id=?", (email["status"], application_id))
-        label = f"{target['company']} / {target['position']} (#{application_id})"
-        db.execute("UPDATE email_events SET applied_to=? WHERE id=?", (label, event_id))
+        status = email["status"]
+        if status == "Needs review":
+            status = request.form.get("manual_status")
+        elif creating and request.form.get("confirm_status") != "yes":
+            abort(400, "Confirm the suggested status.")
+        if status not in STATUSES:
+            abort(400, "Select a valid application status before approving.")
+
+        if creating:
+            try:
+                values = application_values({**request.form, "status": status})
+            except ValueError as error:
+                abort(400, str(error))
+            if application_exists(db, values):
+                abort(409, "Application already exists. Select it from the application list.")
+            application_id = insert_application(db, values)
+            company, position, _, _ = values
+        else:
+            application_id = request.form.get("application_id", type=int)
+            if not application_id or not 0 < application_id < 2**63:
+                abort(400, "Select an application.")
+            target = db.execute("SELECT * FROM applications WHERE id=?", (application_id,)).fetchone()
+            if not target:
+                abort(404, "Application no longer exists.")
+            if request.form.get("snapshot") != application_snapshot(target):
+                abort(409, "Application changed. Refresh and review the suggestion again.")
+            db.execute("UPDATE applications SET status=? WHERE id=?", (status, application_id))
+            company, position = target["company"], target["position"]
+        label = f"{company} / {position} (#{application_id})"
+        db.execute("UPDATE email_events SET applied_to=?, status=? WHERE id=?",
+                   (label, status, event_id))
     return redirect(url_for("dashboard", _anchor="inbox"))
 
 

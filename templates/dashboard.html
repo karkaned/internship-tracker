@@ -54,14 +54,10 @@
         <div class="message"><b>{{ email.subject }}</b><p>{{ email.sender }}</p></div>
         <div class="suggestion">
           {{ 'Applied to ' ~ email.applied_to if email.applied_to else 'Suggested status' }}
-          <span class="badge {{ email.status }}"><i></i>{{ email.status }}</span>
+          <span class="badge {{ email.status|replace(' ', '-') }}"><i></i>{{ email.status }}</span>
         </div>
         {% if not email.applied_to %}
-          {% if choices %}
           <button class="review" data-url="{{ url_for('apply_email', event_id=email.id) }}">Review</button>
-          {% else %}
-          <a href="#add">Add an application first</a>
-          {% endif %}
         {% endif %}
       </article>
       {% endfor %}
@@ -137,12 +133,30 @@
     <label>Application
       <select name="application_id" required>
         <option value="">Choose an application</option>
+        <option value="new">Create new application</option>
         {% for item in choices %}
         <option value="{{ item.id }}" data-status="{{ item.status }}" data-snapshot="{{ item|snapshot }}">{{ item.company }} / {{ item.position }} ({{ item.applied_on }}, #{{ item.id }})</option>
         {% endfor %}
       </select>
     </label>
-    <p aria-live="polite">Current <b id="current"></b> &rarr; Suggested <b id="suggested"></b></p>
+    <fieldset id="new-fields" hidden disabled>
+      <label>Company name<input name="company" maxlength="100" pattern=".*\S.*" required></label>
+      <label>Position<input name="position" maxlength="100" pattern=".*\S.*" required></label>
+      <label>Application date<input name="applied_on" type="date" required aria-describedby="date-help"></label>
+      <p id="date-help">Enter the date you applied.</p>
+    </fieldset>
+    <p aria-live="polite"><span id="current-line">Current <b id="current"></b> &rarr; </span>Suggested <b id="suggested"></b></p>
+    <label id="confirm-choice" hidden>
+      <input type="checkbox" name="confirm_status" value="yes" required disabled>
+      Confirm suggested status
+    </label>
+    <p id="duplicate" role="alert" hidden></p>
+    <label id="manual-choice" hidden>Application status
+      <select name="manual_status" required disabled>
+        <option value="">Choose a status</option>
+        {% for status in statuses %}<option>{{ status }}</option>{% endfor %}
+      </select>
+    </label>
     <div class="actions">
       <button type="button" id="cancel-review">Cancel</button>
       <button class="primary" disabled>Apply status</button>

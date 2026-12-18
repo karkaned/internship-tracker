@@ -35,12 +35,23 @@ document.querySelector("#filter-select").onchange = event => {
 const reviewDialog = document.querySelector("#review-dialog");
 const reviewForm = document.querySelector("#review-form");
 const target = reviewForm.elements.application_id;
+const manualStatus = reviewForm.elements.manual_status;
 
 function showCurrentStatus() {
   const option = target.selectedOptions[0];
   document.querySelector("#current").textContent = option.dataset.status || "Select an application";
   reviewForm.elements.snapshot.value = option.dataset.snapshot || "";
-  reviewForm.querySelector(".primary").disabled = !target.value;
+  const creating = target.value === "new";
+  const fields = document.querySelector("#new-fields");
+  fields.hidden = fields.disabled = !creating;
+  document.querySelector("#current-line").hidden = creating;
+  const confirmStatus = reviewForm.elements.confirm_status;
+  confirmStatus.disabled = !creating || !manualStatus.disabled;
+  document.querySelector("#confirm-choice").hidden = confirmStatus.disabled;
+  document.querySelector("#duplicate").hidden = true;
+  const submit = reviewForm.querySelector(".primary");
+  submit.textContent = creating ? "Create application" : "Apply status";
+  submit.disabled = !target.value || (!manualStatus.disabled && !manualStatus.value);
 }
 
 document.querySelectorAll(".review").forEach(button => {
@@ -53,10 +64,37 @@ document.querySelectorAll(".review").forEach(button => {
     const suggestion = email.querySelector(".badge").textContent.trim();
     document.querySelector("#suggested").textContent = suggestion;
     reviewForm.elements.suggested_status.value = suggestion;
+    manualStatus.disabled = suggestion !== "Needs review";
+    document.querySelector("#manual-choice").hidden = manualStatus.disabled;
     showCurrentStatus();
     reviewDialog.showModal();
   };
 });
+// Keep the dialog open when an existing application matches the details.
+reviewForm.addEventListener("submit", async event => {
+  if (target.value !== "new") return;
+  event.preventDefault();
+  const submit = reviewForm.querySelector(".primary");
+  submit.disabled = true;
+  try {
+    const response = await fetch(reviewForm.action, {
+      method: "POST", body: new FormData(reviewForm)
+    });
+    if (response.ok) {
+      location.reload();
+    } else {
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const error = document.querySelector("#duplicate");
+      error.textContent = page.querySelector("p")?.textContent || "Refresh and try again.";
+      error.hidden = false;
+    }
+  } catch {
+    alert("Could not confirm creation. Refresh the dashboard before trying again.");
+  } finally {
+    submit.disabled = false;
+  }
+});
 target.onchange = showCurrentStatus;
+manualStatus.onchange = showCurrentStatus;
 document.querySelector("#cancel-review").onclick = () => reviewDialog.close();
 document.querySelector("#refresh").onclick = () => location.reload();

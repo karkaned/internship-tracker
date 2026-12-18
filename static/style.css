@@ -35,6 +35,7 @@ nav { display: grid; grid-template-columns: repeat(5,1fr); gap: 15px; }
 .stat, section, dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 15px; }
 .Total { --accent: var(--purple); }
 .Applied { --accent: #72b6ff; }
+.Needs-review { --accent: #c5a4ff; }
 .Interview { --accent: #f3bd62; }
 .Offer { --accent: #56dbaa; }
 .Rejected { --accent: #ff8296; }
@@ -105,7 +106,15 @@ article { display: grid; grid-template-columns: 1fr minmax(155px, 30%) auto; ali
 .suggestion .badge { margin-top: 4px; }
 #review-form, #review-form label { display: grid; gap: 16px; min-width: 0; }
 #review-form label { gap: 6px; }
-#review-form select { width: 100%; }
+#review-form label[hidden] { display: none; }
+#review-form select, #new-fields input { width: 100%; }
+#new-fields { margin: 0; padding: 0; border: 0; min-width: 0; }
+#new-fields:not([hidden]) { display: grid; gap: 12px; }
+#date-help { font-size: 13px; }
+#review-form #confirm-choice:not([hidden]) { display: flex; align-items: center; }
+#confirm-choice input { width: 18px; height: 18px; accent-color: var(--purple); }
+#duplicate { color: #ff9fae; }
+#review-form .actions { flex-wrap: wrap; }
 #review-form b { color: white; }
 #review-form #suggested { color: var(--purple); }
 button:disabled { cursor: not-allowed; opacity: .5; }

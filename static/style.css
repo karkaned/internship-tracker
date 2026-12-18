@@ -93,3 +93,26 @@ input, select { min-width: 0; }
   td:last-child { grid-row: 2 / 4; }
   .empty { padding: 35px 16px; }
 }
+
+#inbox { margin-bottom: 0; }
+#inbox .toolbar { padding-block: 14px; }
+#refresh, .review { padding: 7px 12px; color: var(--purple); }
+.messages { max-height: 340px; overflow: auto; }
+article, .inbox-empty { padding: 16px 25px; border-top: 1px solid var(--line); font-size: 14px; }
+article { display: grid; grid-template-columns: 1fr minmax(155px, 30%) auto; align-items: center; gap: 14px; }
+.message, .suggestion { overflow-wrap: anywhere; min-width: 0; }
+.suggestion { font-size: 13px; color: var(--muted); }
+.suggestion .badge { margin-top: 4px; }
+#review-form, #review-form label { display: grid; gap: 16px; min-width: 0; }
+#review-form label { gap: 6px; }
+#review-form select { width: 100%; }
+#review-form b { color: white; }
+#review-form #suggested { color: var(--purple); }
+button:disabled { cursor: not-allowed; opacity: .5; }
+@media (max-width: 760px) {
+  article, .inbox-empty { padding: 14px; }
+  article { grid-template-columns: 1fr auto; }
+  article .message { grid-column: 1 / -1; }
+  article a { max-width: 110px; }
+  #review-dialog { padding: 18px; }
+}

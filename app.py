@@ -1,13 +1,17 @@
-﻿import os
+﻿import hashlib
+import os
 import secrets
 import sqlite3
 from datetime import date
 from pathlib import Path
 
+from dotenv import load_dotenv
 from flask import Flask, abort, g, redirect, render_template, request, session, url_for
 
+load_dotenv(Path(__file__).with_name(".env"))
 app = Flask(__name__)
 app.config.update(
+    TRACKER_API_KEY=os.getenv("TRACKER_API_KEY", "").strip(),
     DATABASE=Path(app.instance_path) / "tracker.sqlite3",
     SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
     SESSION_COOKIE_SAMESITE="Lax",
@@ -31,6 +35,16 @@ def get_db():
                 status TEXT NOT NULL
             )
         """)
+        g.db.execute("""
+            CREATE TABLE IF NOT EXISTS email_events (
+                id INTEGER PRIMARY KEY,
+                message_id TEXT NOT NULL UNIQUE,
+                sender TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                status TEXT NOT NULL,
+                applied_to TEXT
+            )
+        """)
     return g.db
 
 
@@ -43,10 +57,28 @@ def close_db(error):
 
 @app.before_request
 def check_form_token():
+    # The API authenticates each request with a key instead of a browser session.
+    if request.endpoint in {"create_application", "create_email_event"}:
+        return check_api_request()
     if "token" not in session:
         session["token"] = secrets.token_hex(32)
     if request.method == "POST" and request.form.get("token") != session["token"]:
         abort(400, "Please refresh the dashboard and try again.")
+
+
+def check_api_request():
+    key = app.config["TRACKER_API_KEY"]
+    if not key:
+        return {"error": "API key is not configured."}, 503
+    supplied = request.headers.get("X-API-Key", "")
+    if not secrets.compare_digest(key.encode(), supplied.encode()):
+        return {"error": "Missing or invalid API key."}, 401
+
+    if not request.is_json:
+        return {"error": "Use Content-Type: application/json."}, 415
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return {"error": "Expected a JSON object."}, 400
 
 
 @app.get("/")
@@ -62,8 +94,15 @@ def dashboard():
         query += " WHERE status = ?"
         params = (selected,)
     rows = db.execute(query + " ORDER BY applied_on DESC, id DESC", params).fetchall()
+    emails = db.execute("SELECT * FROM email_events ORDER BY id DESC").fetchall()
+    pending = sum(email["applied_to"] is None for email in emails)
+    choices = []
+    if pending:
+        choices = db.execute("SELECT * FROM applications ORDER BY company, position, id").fetchall()
     return render_template(
-        "dashboard.html", rows=rows, counts=counts, total=sum(counts.values()),
+        "dashboard.html", emails=emails, choices=choices,
+        pending=pending,
+        rows=rows, counts=counts, total=sum(counts.values()),
         statuses=STATUSES, selected=selected, today=date.today().isoformat(),
     )
 
@@ -73,28 +112,146 @@ def display_date(value):
     return date.fromisoformat(value).strftime("%b %d, %Y")
 
 
+def application_values(data):
+    """Validate fields shared by the dashboard and API."""
+    fields = []
+    for name in ("company", "position"):
+        value = data.get(name)
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= 100 or "\x00" in value:
+            raise ValueError(f"{name} must be a string of 1 to 100 characters.")
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            raise ValueError(f"{name} contains invalid Unicode.") from None
+        fields.append(value.strip())
+    status = data.get("status")
+    if status not in STATUSES:
+        raise ValueError("status must be one of " + ", ".join(STATUSES) + ".")
+    applied_on = data.get("applied_on")
+    try:
+        if date.fromisoformat(applied_on).isoformat() != applied_on:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise ValueError("Use a valid YYYY-MM-DD application date.") from None
+    return (*fields, applied_on, status)
+
+
+def insert_application(db, values):
+    return db.execute("""
+        INSERT INTO applications (company, position, applied_on, status)
+        VALUES (?, ?, ?, ?)
+    """, values).lastrowid
+
+
+@app.post("/api/applications")
+def create_application():
+    data = request.get_json()
+    if data.keys() - {"company", "position", "status", "application_date", "applied_on"}:
+        return {"error": "Unexpected application field."}, 400
+    if "application_date" in data and "applied_on" in data:
+        return {"error": "Provide only one application date."}, 400
+    data.setdefault("applied_on", data.get("application_date", date.today().isoformat()))
+    try:
+        values = application_values(data)
+    except ValueError as error:
+        return {"error": str(error)}, 400
+    company, position, applied_on, status = values
+
+    # Lock before checking so simultaneous retries cannot both insert a row.
+    db = get_db()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        rows = db.execute(
+            "SELECT company, position FROM applications WHERE applied_on=?", (applied_on,)
+        )
+        for row in rows:
+            if (row["company"].strip().casefold() == company.casefold()
+                    and row["position"].strip().casefold() == position.casefold()):
+                return {"error": "Application already exists."}, 409
+        new_id = insert_application(db, values)
+    return {"id": new_id, "company": company, "position": position,
+            "application_date": applied_on, "status": status}, 201
+
+
+@app.post("/api/email-events")
+def create_email_event():
+    data = request.get_json()
+    limits = {"message_id": 512, "sender": 512, "subject": 1000}
+    if set(data) != set(limits) | {"status"}:
+        return {"error": "Send only message_id, sender, subject and status."}, 400
+    for field, limit in limits.items():
+        value = data[field]
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
+            return {"error": f"{field} must contain 1 to {limit} characters."}, 400
+        if any(ord(c) < 32 or 0xD800 <= ord(c) <= 0xDFFF for c in value):
+            return {"error": f"Invalid characters in {field}."}, 400
+        data[field] = value.strip()
+    if data["status"] not in STATUSES:
+        return {"error": "status must be one of " + ", ".join(STATUSES) + "."}, 400
+
+    db = get_db()
+    with db:
+        result = db.execute("""
+            INSERT INTO email_events (message_id, sender, subject, status)
+            VALUES (:message_id, :sender, :subject, :status)
+            ON CONFLICT(message_id) DO NOTHING
+        """, data)
+        if result.rowcount:
+            return {"id": result.lastrowid, "message_id": data["message_id"], "review": "pending"}, 201
+
+        # The insert holds the write lock until this transaction finishes.
+        event = db.execute(
+            "SELECT id, status, applied_to FROM email_events WHERE message_id=?",
+            (data["message_id"],),
+        ).fetchone()
+        reviewed = event["applied_to"] is not None
+        if not reviewed and event["status"] != data["status"]:
+            db.execute("UPDATE email_events SET status=? WHERE id=?", (data["status"], event["id"]))
+        return {"id": event["id"], "message_id": data["message_id"],
+                "review": "reviewed" if reviewed else "pending"}, 200
+
+
+@app.post("/inbox/<int:event_id>/apply")
+def apply_email(event_id):
+    application_id = request.form.get("application_id", type=int)
+    if not application_id or not 0 < application_id < 2**63:
+        abort(400, "Select an application.")
+    db = get_db()
+    # Claim the suggestion and change the application in one transaction.
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        email = db.execute("SELECT * FROM email_events WHERE id=?", (event_id,)).fetchone()
+        target = db.execute("SELECT * FROM applications WHERE id=?", (application_id,)).fetchone()
+        if not email or not target:
+            abort(404, "Email or application no longer exists.")
+        if email["applied_to"] is not None:
+            abort(409, "This suggestion was already applied.")
+        if request.form.get("suggested_status") != email["status"]:
+            abort(409, "Suggestion changed. Refresh and review the new status.")
+        if request.form.get("snapshot") != application_snapshot(target):
+            abort(409, "Application changed. Refresh and review the suggestion again.")
+        db.execute("UPDATE applications SET status=? WHERE id=?", (email["status"], application_id))
+        label = f"{target['company']} / {target['position']} (#{application_id})"
+        db.execute("UPDATE email_events SET applied_to=? WHERE id=?", (label, event_id))
+    return redirect(url_for("dashboard", _anchor="inbox"))
+
+
+@app.template_filter("snapshot")
+def application_snapshot(row):
+    # Detect edits or a reused SQLite ID while the review page was open.
+    return hashlib.sha256(repr(tuple(row)).encode()).hexdigest()
+
+
 @app.post("/add")
 @app.post("/edit/<int:application_id>")
 def save(application_id=None):
-    company = request.form["company"].strip()
-    position = request.form["position"].strip()
-    status = request.form["status"]
     try:
-        applied_on = date.fromisoformat(request.form["applied_on"]).isoformat()
-    except ValueError:
-        abort(400, "Enter a valid application date.")
-    if not company or not position or max(len(company), len(position)) > 100:
-        abort(400, "Company and position must each contain 1 to 100 characters.")
-    if status not in STATUSES:
-        abort(400, "Unknown application status.")
-
-    values = (company, position, applied_on, status)
+        values = application_values(request.form)
+    except ValueError as error:
+        abort(400, str(error))
     db = get_db()
     if application_id is None:
-        db.execute("""
-            INSERT INTO applications (company, position, applied_on, status)
-            VALUES (?, ?, ?, ?)
-        """, values)
+        insert_application(db, values)
     else:
         result = db.execute("""
             UPDATE applications SET company=?, position=?, applied_on=?, status=?

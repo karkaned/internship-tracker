@@ -42,6 +42,34 @@
       </a>
     {% endfor %}
   </nav>
+  <section id="inbox" aria-labelledby="inbox-heading">
+    <div class="toolbar">
+      <h2 id="inbox-heading">Gmail Inbox <span>{{ pending }} pending</span></h2>
+      <button id="refresh">Refresh</button>
+    </div>
+    {% if emails %}
+    <div class="messages">
+      {% for email in emails %}
+      <article>
+        <div class="message"><b>{{ email.subject }}</b><p>{{ email.sender }}</p></div>
+        <div class="suggestion">
+          {{ 'Applied to ' ~ email.applied_to if email.applied_to else 'Suggested status' }}
+          <span class="badge {{ email.status }}"><i></i>{{ email.status }}</span>
+        </div>
+        {% if not email.applied_to %}
+          {% if choices %}
+          <button class="review" data-url="{{ url_for('apply_email', event_id=email.id) }}">Review</button>
+          {% else %}
+          <a href="#add">Add an application first</a>
+          {% endif %}
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="inbox-empty">Emails sent by n8n will appear here for review.</p>
+    {% endif %}
+  </section>
   <section>
     <div class="toolbar">
       <h2>Applications <span>{{ rows|length }}</span></h2>
@@ -99,6 +127,27 @@
     <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save application</button></div>
   </form>
 </dialog>
+<dialog id="review-dialog" aria-labelledby="review-title">
+  <form method="post" id="review-form">
+    <h2 id="review-title">Review status change</h2>
+    <div class="message"><b id="subject"></b><p id="sender"></p></div>
+    <input type="hidden" name="token" value="{{ session.token }}">
+    <input type="hidden" name="snapshot">
+    <input type="hidden" name="suggested_status">
+    <label>Application
+      <select name="application_id" required>
+        <option value="">Choose an application</option>
+        {% for item in choices %}
+        <option value="{{ item.id }}" data-status="{{ item.status }}" data-snapshot="{{ item|snapshot }}">{{ item.company }} / {{ item.position }} ({{ item.applied_on }}, #{{ item.id }})</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p aria-live="polite">Current <b id="current"></b> &rarr; Suggested <b id="suggested"></b></p>
+    <div class="actions">
+      <button type="button" id="cancel-review">Cancel</button>
+      <button class="primary" disabled>Apply status</button>
+    </div>
+  </form>
+</dialog>
 </body>
 </html>
-

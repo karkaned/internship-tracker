@@ -60,6 +60,7 @@
       </a>
     {% endfor %}
   </nav>
+  {% include "analytics.html" %}
   <section id="inbox" aria-labelledby="inbox-heading">
     <div class="toolbar">
       <h2 id="inbox-heading">{{ 'Demo inbox' if config.DEMO_MODE else 'Gmail Inbox' }} <span>{{ pending }} pending</span></h2>

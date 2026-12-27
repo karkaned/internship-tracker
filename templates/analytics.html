@@ -1,0 +1,55 @@
+<section id="analytics" aria-labelledby="analytics-heading">
+  <h2 id="analytics-heading">Analytics</h2>
+  <div class="charts">
+    <figure class="activity">
+      <figcaption>
+        <h3>Weekly application activity</h3>
+        <p>Weeks starting Monday &middot; Through {{ today|display_date }}</p>
+      </figcaption>
+      {% set peak = weeks|map(attribute='count')|max %}
+      <ol class="weeks" aria-label="Applications by week">
+        {% for week in weeks %}
+        {% set period = week.start.strftime('%b %d, %Y') ~ ' to ' ~ week.end.strftime('%b %d, %Y') %}
+        <li title="{{ period }} &middot; {{ week.count }} applications">
+          <div class="bar-space">
+            <b>{{ week.count }}</b>
+            <div class="bar-fill" style="height: {{ 100 * week.count / peak if peak else 0 }}%" aria-hidden="true"></div>
+          </div>
+          <time datetime="{{ week.start }}" aria-label="{{ period }}">
+            {{ week.start.strftime('%b') }} <span>{{ week.start.day }}</span>
+          </time>
+        </li>
+        {% endfor %}
+      </ol>
+      {% if not peak %}<p class="no-activity">No applications in the last eight weeks.</p>{% endif %}
+    </figure>
+    <figure class="distribution">
+      <figcaption>
+        <h3>Application status distribution</h3>
+        <p>Current status shares across all applications</p>
+      </figcaption>
+      <div class="breakdown">
+        <div class="donut">
+          <svg aria-hidden="true" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="43" class="track"/>
+            {% for part in distribution if part.count %}
+            <circle class="{{ part.status }}" cx="50" cy="50" r="43"
+                    pathLength="{{ total }}" stroke-dasharray="{{ part.count }} {{ total }}"
+                    stroke-dashoffset="-{{ part.offset }}"/>
+            {% endfor %}
+          </svg>
+          <div><b>{{ total }}</b>Total applications</div>
+        </div>
+        <ul class="shares" aria-label="Current status shares">
+          {% for part in distribution %}
+          <li class="{{ part.status }}">
+            <i aria-hidden="true"></i>{{ part.status }}
+            <span>{{ part.count }}</span><b>{{ part.percentage }}</b>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      <p class="share-note">Each application counts once. Historical conversion rates aren&rsquo;t tracked.</p>
+    </figure>
+  </div>
+</section>

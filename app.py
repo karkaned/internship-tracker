@@ -2,7 +2,7 @@
 import os
 import secrets
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -196,12 +196,48 @@ def application_matches(applications, emails):
     return matches
 
 
+def weekly_activity(db, today):
+    """Group application dates into eight weeks, including this week through today."""
+    monday = today - timedelta(days=today.weekday())
+    first = monday - timedelta(weeks=7)
+    weeks = []
+    for index in range(8):
+        start = first + timedelta(weeks=index)
+        end = min(start + timedelta(days=6), today)
+        weeks.append({"start": start, "end": end, "count": 0})
+
+    daily = db.execute("""
+        SELECT applied_on, COUNT(*) FROM applications
+        WHERE applied_on BETWEEN ? AND ?
+        GROUP BY applied_on
+    """, (first.isoformat(), today.isoformat()))
+    for applied_on, count in daily:
+        index = (date.fromisoformat(applied_on) - first).days // 7
+        weeks[index]["count"] += count
+    return weeks
+
+
+def status_distribution(counts):
+    """Use exact counts for the chart and round only the displayed shares."""
+    total = sum(counts.values())
+    segments = []
+    offset = 0
+    for status in STATUSES:
+        count = counts.get(status, 0)
+        share = count / total if total else 0
+        segments.append({"status": status, "count": count, "offset": offset,
+                         "percentage": f"{share:.1%}"})
+        offset += count
+    return segments
+
+
 @app.get("/")
 def dashboard():
     selected = request.args.get("status", "")
     if selected and selected not in STATUSES:
         abort(400)
     db = get_db()
+    today = date.today()
     counts = dict(db.execute("SELECT status, COUNT(*) FROM applications GROUP BY status"))
     query = "SELECT * FROM applications"
     params = ()
@@ -218,7 +254,8 @@ def dashboard():
         "dashboard.html", emails=emails, choices=choices,
         pending=pending, matches=application_matches(choices, emails),
         rows=rows, counts=counts, total=sum(counts.values()),
-        statuses=STATUSES, selected=selected, today=date.today().isoformat(),
+        weeks=weekly_activity(db, today), distribution=status_distribution(counts),
+        statuses=STATUSES, selected=selected, today=today.isoformat(),
     )
 
 

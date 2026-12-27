@@ -12,6 +12,7 @@ Track internship applications from first submission to final decision. Try revie
 
 - **Track applications.** Add, edit and delete records with a company, position, application date and status.
 - **See progress at a glance.** Filter the dashboard by Applied, Interview, Offer or Rejected while keeping the overall counts visible.
+- **Explore analytics.** Compare weekly application activity and current status shares across your entire workspace.
 - **Review email suggestions.** Match a message to an existing application or create one from editable company and role suggestions. Enter the actual application date yourself.
 - **Handle uncertain results.** When a message is marked **Needs review**, choose a status before approving it.
 - **Prevent duplicate updates.** Repeated deliveries of the same message share one inbox entry. Once you approve it, retries leave the application unchanged.
@@ -36,6 +37,14 @@ When the dashboard loads, the tracker compares the suggested company and positio
 - **Missing details or no match** let you select an existing record manually or create a new application.
 
 Opening or canceling a review leaves your data unchanged. Click **Apply status** to confirm an update. If an automatic match changes before confirmation, refresh and review it again.
+
+### Reading the analytics
+
+Weekly activity groups saved applications by the date you applied. It covers seven complete Monday-to-Sunday weeks and the current week through today, using the server's date. Weeks without applications appear as zero. Editing an application date moves the record to the corresponding week.
+
+The distribution chart uses every saved application, including older records. Each share is the count currently in that status divided by the total. An application that moves from Interview to Offer counts only toward Offer. The tracker does not keep a status history or measure historical conversion rates. Shares are rounded to one decimal place.
+
+Both charts update when the dashboard loads. The status filter changes only the table. Each demo visitor sees their own analytics.
 
 ## How it works
 

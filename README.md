@@ -4,7 +4,7 @@ A single-user Flask dashboard that turns recruiting emails into **reviewable app
 
 **Python · Flask · SQLite · Jinja · JavaScript**
 
-[Run locally](#run-locally) · [AI workflow](#optional-ai-workflow) · [REST API](#rest-api) · [Tests](#tests)
+[Run locally](#run-locally) · [Render demo](#public-demo-on-render) · [AI workflow](#optional-ai-workflow) · [REST API](#rest-api) · [Tests](#tests)
 
 ## How it works
 
@@ -41,6 +41,47 @@ python3 -m venv .venv
 Open [the dashboard](http://127.0.0.1:5000). Select **Add application**, enter a company, position and date, then save. Try a status card to filter the table. The totals still cover all applications. The pencil edits a record and the trash icon asks for confirmation before deleting it.
 
 Press Ctrl+C to stop Flask. Use only the last command to restart it. Refresh open tabs after restarting.
+
+## Public demo on Render
+
+The demo uses invented companies and simulated AI suggestions. It makes no Gmail, n8n or Ollama requests. The two JSON write endpoints return **403**, even when a request supplies a valid API key. Local mode remains the default outside Render.
+
+### Preview without changing your local setup
+
+From PowerShell, after installing the dependencies, run this command to enable demo mode only for the new process.
+
+```powershell
+.\.venv\Scripts\python.exe -c "import os; os.environ['DEMO_MODE']='true'; from app import app; app.run(port=5001)"
+```
+
+On macOS or Linux use `DEMO_MODE=true .venv/bin/python -m flask --app app run --port 5001`. Visit [the demo](http://127.0.0.1:5001) in a browser and a private window to try two independent sessions.
+
+- Review the Lumen Orchard invitation and apply **Interview** to the matching application.
+- Choose a status manually for Mossbird Labs or create an application from Northloop Paper. The application date still requires your input.
+- Try the filters, edit or delete a record, then use **Reset demo** to restore only your session.
+
+### Deployment settings
+
+Once the demo files are available on GitHub, connect the repository as a [Render Blueprint](https://render.com/docs/blueprint-spec) using [render.yaml](render.yaml). Review the free plan before creating the service. For manual setup use these [Flask service settings](https://render.com/docs/deploy-flask).
+
+| Setting | Value |
+| --- | --- |
+| Service | `karkaned-tracker`, Python web service, free plan |
+| Auto-deploys | Off. Deploy manually when ready. |
+| Build command | `python -m pip install -r requirements.txt` |
+| Start command | `gunicorn --workers 1 --threads 1 --bind 0.0.0.0:$PORT app:app` |
+| Health check | `/healthz` |
+| Environment | `DEMO_MODE=true` and a unique server-generated `SECRET_KEY` |
+
+Keep the local API key, email credentials, .env and database off Render. The Blueprint generates the signing key. The app refuses to start on Render with demo mode disabled. After deployment, check the **Demo mode** badge, try two independent browsers, and confirm that resetting one leaves the other unchanged.
+
+### Session lifetime and limits
+
+[demo.py](demo.py) holds one SQLite database in memory per signed browser session. The cookie contains random identifiers and form state. Render uses HTTPS-only, HttpOnly, SameSite=Lax cookies. Tabs in the same browser profile share a workspace. Use fictional details only.
+
+Keep **one worker and one service instance** because processes do not share demo memory. Idle sessions expire after 30 minutes. The next workspace request or health check closes expired databases. A new session can displace the least recently used session at 128 visitors. Each workspace allows 100 applications. Reset closes the database and clears the session immediately.
+
+Restarts, deployments and [Render free service spin-down](https://render.com/docs/free) clear all demo changes. A free service can sleep after 15 minutes without inbound traffic, so the first visit may take longer. No persistent disk is required.
 
 ## Optional AI workflow
 
@@ -151,7 +192,7 @@ On macOS or Linux run `.venv/bin/python -m unittest discover -v`. The suite uses
 | [static/app.js](static/app.js) and [static/style.css](static/style.css) | Interactive forms, filtering, responsive layout and dark theme |
 | [test_app.py](test_app.py) | Automated regression tests using Flask's test client |
 
-## Privacy and backups
+## Local privacy and backups
 
 The dashboard has no user login. Run it locally. The API key protects the JSON routes only. Keep `.env`, OAuth files, n8n exports and database backups private. Review cloud sync settings for the project folder.
 

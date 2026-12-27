@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="/static/icon.svg"><title>Dashboard | Internship Tracker</title>
+  <link rel="icon" href="/static/icon.svg"><title>Dashboard | Internship Tracker{% if config.DEMO_MODE %} by Karkaned{% endif %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script defer src="{{ url_for('static', filename='app.js') }}"></script>
 </head>
@@ -24,10 +24,28 @@
   <symbol id="filter"><path d="M3 6h18M6 12h12M9 18h6"/></symbol>
 </svg>
 <header><div class="wrap bar">
-  <a class="brand" href="/"><span>{{ icon('layers') }}</span>Internship Tracker</a>
+  <a class="brand" href="/">
+    <span>{{ icon('layers') }}</span>
+    <div>Internship Tracker{% if config.DEMO_MODE %}<div class="byline">by Karkaned</div>{% endif %}</div>
+  </a>
+  {% if config.DEMO_MODE %}
+  <span class="demo-badge"><i></i>Demo mode</span>
+  {% else %}
   <small><i></i>Local workspace</small>
+  {% endif %}
 </div></header>
 <main class="wrap">
+  {% if config.DEMO_MODE %}
+  <aside class="demo-note">
+    <div><b>Try the tracker with fictional data</b>
+      <p>AI suggestions are simulated. Changes are temporary and private to this browser session. Use sample details only.</p>
+    </div>
+    <form id="reset-demo" method="post" action="{{ url_for('reset_demo') }}">
+      <input type="hidden" name="token" value="{{ session.token }}">
+      <button>Reset demo</button>
+    </form>
+  </aside>
+  {% endif %}
   <div class="heading">
     <div><h1>Dashboard</h1><p>Track your internship applications and progress.</p></div>
     <button class="primary" id="add">{{ icon('plus') }} Add application</button>
@@ -44,7 +62,7 @@
   </nav>
   <section id="inbox" aria-labelledby="inbox-heading">
     <div class="toolbar">
-      <h2 id="inbox-heading">Gmail Inbox <span>{{ pending }} pending</span></h2>
+      <h2 id="inbox-heading">{{ 'Demo inbox' if config.DEMO_MODE else 'Gmail Inbox' }} <span>{{ pending }} pending</span></h2>
       <button id="refresh">Refresh</button>
     </div>
     {% if emails %}
@@ -66,7 +84,7 @@
       {% endfor %}
     </div>
     {% else %}
-    <p class="inbox-empty">Emails sent by n8n will appear here for review.</p>
+    <p class="inbox-empty">{{ 'Reset the demo to restore examples.' if config.DEMO_MODE else 'Emails sent by n8n will appear here for review.' }}</p>
     {% endif %}
   </section>
   <section>

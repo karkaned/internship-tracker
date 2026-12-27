@@ -125,3 +125,19 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   article a { max-width: 110px; }
   #review-dialog { padding: 18px; }
 }
+
+.brand .byline { color: var(--purple); font-size: 12px; font-weight: 500; letter-spacing: .25px; line-height: 1.3; }
+.demo-badge, .demo-note { display: flex; align-items: center; gap: 10px; }
+.demo-badge { color: #cbb9ff; font-size: 13px; font-weight: 600; white-space: nowrap;
+  padding: 6px 12px; border-radius: 20px; background: #302449; }
+.demo-note { justify-content: space-between; margin-top: 24px; padding: 16px 20px;
+  border: 1px solid #443763; border-radius: 14px; background: #1b1829; }
+.demo-note p { color: #bdb8d0; font-size: 14px; margin-top: 3px; }
+.demo-note + .heading { margin-top: 24px; }
+#reset-demo button { white-space: nowrap; border-color: #695491; color: #dfd1ff; }
+@media (max-width: 600px) {
+  .demo-note { flex-direction: column; align-items: flex-start; }
+  .demo-badge { font-size: 12px; padding: 5px 9px; gap: 6px; }
+  .bar:has(.demo-badge) .brand { font-size: 16px; gap: 7px; }
+  .bar:has(.demo-badge) { flex-wrap: wrap; min-height: 74px; height: auto; padding: 10px 0; }
+}

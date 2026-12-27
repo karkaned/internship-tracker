@@ -8,14 +8,28 @@ from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, abort, g, redirect, render_template, request, session, url_for
 
-load_dotenv(Path(__file__).with_name(".env"))
+from demo import DemoStore, MAX_APPLICATIONS, configure_demo
+
+TRUE_VALUES = {"1", "true", "yes", "on"}
+on_render = os.getenv("RENDER") == "true"
+if not on_render and os.getenv("DEMO_MODE", "").strip().lower() not in TRUE_VALUES:
+    load_dotenv(Path(__file__).with_name(".env"))
+demo_mode = os.getenv("DEMO_MODE", "").strip().lower() in TRUE_VALUES
+if on_render and not demo_mode:
+    raise RuntimeError("This Render deployment requires DEMO_MODE=true.")
+
 app = Flask(__name__)
 app.config.update(
+    DEMO_MODE=False,
     TRACKER_API_KEY=os.getenv("TRACKER_API_KEY", "").strip(),
     DATABASE=Path(app.instance_path) / "tracker.sqlite3",
     SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
     SESSION_COOKIE_SAMESITE="Lax",
 )
+if demo_mode:
+    configure_demo(app, secure=on_render)
+demo_store = DemoStore()
+
 STATUSES = ("Applied", "Interview", "Offer", "Rejected")
 SUGGESTIONS = STATUSES + ("Needs review",)
 
@@ -23,33 +37,39 @@ SUGGESTIONS = STATUSES + ("Needs review",)
 def get_db():
     """Open one connection per request and create the table on first use."""
     if "db" not in g:
+        if app.config["DEMO_MODE"]:
+            raise RuntimeError("A demo database requires an active visitor.")
         path = Path(app.config["DATABASE"])
         path.parent.mkdir(parents=True, exist_ok=True)
         g.db = sqlite3.connect(path)
         g.db.row_factory = sqlite3.Row
-        g.db.execute("""
-            CREATE TABLE IF NOT EXISTS applications (
-                id INTEGER PRIMARY KEY,
-                company TEXT NOT NULL,
-                position TEXT NOT NULL,
-                applied_on TEXT NOT NULL,
-                status TEXT NOT NULL
-            )
-        """)
-        g.db.execute("""
-            CREATE TABLE IF NOT EXISTS email_events (
-                id INTEGER PRIMARY KEY,
-                message_id TEXT NOT NULL UNIQUE,
-                sender TEXT NOT NULL,
-                subject TEXT NOT NULL,
-                status TEXT NOT NULL,
-                applied_to TEXT,
-                suggested_company TEXT,
-                suggested_position TEXT
-            )
-        """)
-        upgrade_email_table(g.db)
+        initialize_tables(g.db)
     return g.db
+
+
+def initialize_tables(db):
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS applications (
+            id INTEGER PRIMARY KEY,
+            company TEXT NOT NULL,
+            position TEXT NOT NULL,
+            applied_on TEXT NOT NULL,
+            status TEXT NOT NULL
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS email_events (
+            id INTEGER PRIMARY KEY,
+            message_id TEXT NOT NULL UNIQUE,
+            sender TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            status TEXT NOT NULL,
+            applied_to TEXT,
+            suggested_company TEXT,
+            suggested_position TEXT
+        )
+    """)
+    upgrade_email_table(db)
 
 
 def upgrade_email_table(db):
@@ -74,14 +94,66 @@ def close_db(error):
 
 
 @app.before_request
-def check_form_token():
-    # The API authenticates each request with a key instead of a browser session.
+def prepare_request():
+    if app.config["DEMO_MODE"]:
+        if request.path.startswith("/api/") or request.endpoint in {"create_application", "create_email_event"}:
+            return {"error": "External APIs are disabled in demo mode."}, 403
+        if request.endpoint in (None, "static", "health"):
+            return
+        if request.method == "POST":
+            if not session.get("token") or request.form.get("token") != session["token"]:
+                abort(400, "Please refresh the demo and try again.")
+        # Serialize access even when the local development server uses threads.
+        demo_store.lock.acquire()
+        g.demo_locked = True
+        g.db = demo_store.open(initialize_tables, writing=request.method == "POST")
+        return
+
     if request.endpoint in {"create_application", "create_email_event"}:
         return check_api_request()
     if "token" not in session:
         session["token"] = secrets.token_hex(32)
     if request.method == "POST" and request.form.get("token") != session["token"]:
         abort(400, "Please refresh the dashboard and try again.")
+
+
+@app.teardown_request
+def release_demo(error):
+    if g.pop("demo_locked", False):
+        try:
+            db = g.pop("db", None)
+            if db is not None:
+                db.rollback()  # Discard any unfinished work before reusing this connection.
+        finally:
+            demo_store.lock.release()
+
+
+@app.after_request
+def protect_demo(response):
+    if app.config["DEMO_MODE"]:
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.get("/healthz")
+def health():
+    if app.config["DEMO_MODE"]:
+        with demo_store.lock:
+            demo_store.prune()
+    return {"status": "ok"}
+
+
+@app.post("/demo/reset")
+def reset_demo():
+    if not app.config["DEMO_MODE"]:
+        abort(404)
+    g.pop("db")
+    demo_store.discard(session["visitor"])
+    session.clear()
+    return redirect(url_for("dashboard"))
 
 
 def check_api_request():
@@ -155,6 +227,9 @@ def application_values(data):
 
 
 def insert_application(db, values):
+    if app.config["DEMO_MODE"]:
+        if db.execute("SELECT COUNT(*) FROM applications").fetchone()[0] >= MAX_APPLICATIONS:
+            abort(409, "Demo limit reached. Delete an application or reset the demo.")
     return db.execute("""
         INSERT INTO applications (company, position, applied_on, status)
         VALUES (?, ?, ?, ?)

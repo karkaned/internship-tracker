@@ -102,3 +102,9 @@ target.onchange = showCurrentStatus;
 manualStatus.onchange = showCurrentStatus;
 document.querySelector("#cancel-review").onclick = () => reviewDialog.close();
 document.querySelector("#refresh").onclick = () => location.reload();
+
+document.querySelector("#reset-demo")?.addEventListener("submit", event => {
+  if (!confirm("Discard your demo changes and restore the fictional applications and emails?")) {
+    event.preventDefault();
+  }
+});

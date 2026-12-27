@@ -12,7 +12,7 @@ class TrackerTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.addCleanup(app.config.update, app.config.copy())
-        app.config.update(TESTING=True, DATABASE=Path(folder.name) / "test.sqlite3")
+        app.config.update(TESTING=True, DEMO_MODE=False, DATABASE=Path(folder.name) / "test.sqlite3")
         app.config["TRACKER_API_KEY"] = "test-only"
         self.headers = {"X-API-Key": "test-only"}
         self.payload = dict(company="Northwind", position="Data Intern", status="Applied")

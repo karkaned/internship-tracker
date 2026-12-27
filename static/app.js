@@ -59,6 +59,10 @@ document.querySelectorAll(".review").forEach(button => {
     const email = button.closest("article");
     reviewForm.reset();
     reviewForm.action = button.dataset.url;
+    const { company, position } = button.dataset;
+    reviewForm.elements.company.value = company;
+    reviewForm.elements.position.value = position;
+    document.querySelector("#suggestion-note").hidden = !company && !position;
     document.querySelector("#subject").textContent = email.querySelector("b").textContent;
     document.querySelector("#sender").textContent = email.querySelector("p").textContent;
     const suggestion = email.querySelector(".badge").textContent.trim();

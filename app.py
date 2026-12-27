@@ -43,10 +43,27 @@ def get_db():
                 sender TEXT NOT NULL,
                 subject TEXT NOT NULL,
                 status TEXT NOT NULL,
-                applied_to TEXT
+                applied_to TEXT,
+                suggested_company TEXT,
+                suggested_position TEXT
             )
         """)
+        upgrade_email_table(g.db)
     return g.db
+
+
+def upgrade_email_table(db):
+    """Add nullable suggestion fields to older inboxes without rewriting records."""
+    def columns():
+        return {row["name"] for row in db.execute("PRAGMA table_info(email_events)")}
+
+    fields = {"suggested_company", "suggested_position"}
+    if not fields.issubset(columns()):
+        with db:
+            # Check again under the write lock in case another request upgraded first.
+            db.execute("BEGIN IMMEDIATE")
+            for field in sorted(fields - columns()):
+                db.execute(f"ALTER TABLE email_events ADD COLUMN {field} TEXT")
 
 
 @app.teardown_appcontext
@@ -183,8 +200,16 @@ def create_application():
 def create_email_event():
     data = request.get_json()
     limits = {"message_id": 512, "sender": 512, "subject": 1000}
-    if set(data) != set(limits) | {"status"}:
-        return {"error": "Send only message_id, sender, subject and status."}, 400
+    required = set(limits) | {"status"}
+    optional = {"company", "position"}
+    if not required <= data.keys() or data.keys() - required - optional:
+        return {"error": "Send message_id, sender, subject, status and optionally company and position."}, 400
+    for field in optional:
+        value = data.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            data[field] = None
+        else:
+            limits[field] = 100
     for field, limit in limits.items():
         value = data[field]
         if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
@@ -198,8 +223,9 @@ def create_email_event():
     db = get_db()
     with db:
         result = db.execute("""
-            INSERT INTO email_events (message_id, sender, subject, status)
-            VALUES (:message_id, :sender, :subject, :status)
+            INSERT INTO email_events
+                (message_id, sender, subject, status, suggested_company, suggested_position)
+            VALUES (:message_id, :sender, :subject, :status, :company, :position)
             ON CONFLICT(message_id) DO NOTHING
         """, data)
         if result.rowcount:
@@ -211,8 +237,14 @@ def create_email_event():
             (data["message_id"],),
         ).fetchone()
         reviewed = event["applied_to"] is not None
-        if not reviewed and event["status"] != data["status"]:
-            db.execute("UPDATE email_events SET status=? WHERE id=?", (data["status"], event["id"]))
+        if not reviewed:
+            db.execute("""
+                UPDATE email_events
+                SET status = :status,
+                    suggested_company = COALESCE(:company, suggested_company),
+                    suggested_position = COALESCE(:position, suggested_position)
+                WHERE message_id = :message_id AND applied_to IS NULL
+            """, data)
         return {"id": event["id"], "message_id": data["message_id"],
                 "review": "reviewed" if reviewed else "pending"}, 200
 

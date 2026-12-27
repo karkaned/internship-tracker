@@ -1,4 +1,5 @@
-﻿import tempfile
+﻿import sqlite3
+import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
@@ -262,3 +263,57 @@ class TrackerTests(unittest.TestCase):
         emails, apps = self.inbox_state()
         self.assertEqual(apps[0]["status"], "Offer")
         self.assertIsNotNone(emails[0]["applied_to"])
+
+    def test_email_suggestions_are_editable_and_require_confirmation(self):
+        response = self.send_email(company=' A & "B" ', position=" Data Intern ")
+        self.assertEqual(response.status_code, 201)
+        emails, apps = self.inbox_state()
+        self.assertEqual(apps, [])
+        self.assertEqual(emails[0]["suggested_company"], 'A & "B"')
+        self.assertEqual(emails[0]["suggested_position"], "Data Intern")
+        page = self.client.get("/").text
+        self.assertIn('data-company="A &amp; &#34;B&#34;"', page)
+        self.assertIn('data-position="Data Intern"', page)
+        self.assertEqual(self.new_from_email(applied_on=None).status_code, 400)
+        self.assertEqual(self.new_from_email(confirm_status="").status_code, 400)
+        self.assertEqual(self.inbox_state(), (emails, apps))
+        self.assertEqual(self.new_from_email(company="Edited", position="New role").status_code, 302)
+        after, apps = self.inbox_state()
+        self.assertEqual((apps[0]["company"], apps[0]["position"]), ("Edited", "New role"))
+        self.send_email(company="Late", position="Late")
+        self.assertEqual(self.inbox_state(), (after, apps))
+
+    def test_partial_suggestions_and_retries(self):
+        self.send_email(company="Company")
+        email = self.inbox_state()[0][0]
+        self.assertIsNone(email["suggested_position"])
+        self.send_email(position="Intern")
+        self.send_email(company="Corrected", position=None)
+        self.send_email(company=" ", position="")
+        self.send_email()
+        emails, apps = self.inbox_state()
+        self.assertEqual(emails, [email | {"suggested_company": "Corrected", "suggested_position": "Intern"}])
+        self.assertFalse(apps)
+
+    def test_invalid_suggestions_and_email_date_rejected(self):
+        for changes in [dict(company=42), dict(position=[]), dict(company="x"*101),
+                        dict(position="a\nb"), dict(application_date="2026-05-10")]:
+            self.assertEqual(self.send_email(**changes).status_code, 400)
+        self.assertEqual(self.inbox_state(), ([], []))
+
+    def test_legacy_inbox_upgrade(self):
+        app.config["DATABASE"] = app.config["DATABASE"].with_name("legacy.sqlite3")
+        db = sqlite3.connect(app.config["DATABASE"])
+        with db:
+            db.execute("""CREATE TABLE email_events (
+                id INTEGER PRIMARY KEY, message_id TEXT UNIQUE, sender TEXT,
+                subject TEXT, status TEXT, applied_to TEXT)""")
+            db.execute("INSERT INTO email_events VALUES (7,'old','Team','News','Interview',NULL)")
+            db.execute("INSERT INTO email_events VALUES (8,'done','Team','Update','Offer','Saved')")
+        db.close()
+        self.assertIn('data-position=""', self.client.get("/").text)
+        old, done = self.inbox_state()[0]
+        self.assertIsNone(old["suggested_company"])
+        self.assertEqual(done["applied_to"], "Saved")
+        self.assertEqual(self.send_email(message_id="old", position="Intern").status_code, 200)
+        self.assertEqual(self.inbox_state()[0], [old | {"suggested_position": "Intern"}, done])

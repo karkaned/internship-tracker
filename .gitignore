@@ -5,28 +5,71 @@ env/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
 
-# Flask instance data and SQLite databases, including journal files
+# Local Flask data, SQLite files, journals and backups
 instance/
 *.sqlite3*
 *.sqlite
 *.sqlite-*
 *.db
 *.db-*
+*.sql
+*.dump
+*.bundle
+*.bak
+*.backup
+*.log
 
-# Local settings, credentials and private keys
+# Local exports and automation data
+exports/
+backups/
+.n8n/
+n8n-exports/
+*.csv
+*.mbox
+*.eml
+
+# Environment files. Only the root template belongs in Git.
 .env
 .env.*
-.flaskenv
 *.env
+*.env.*
+.flaskenv
+.flaskenv.*
+!/.env.example
+
+# OAuth, API credentials and private keys
 secrets/
+.secrets/
 secrets.*
-credentials*.json
+*credentials*.json
 client_secret*.json
-token.json
-token.pickle
+service-account*.json
+service_account*.json
+oauth*.json
+token*.json
+token*.pickle
+token*.txt
+.netrc
+.npmrc
+.ssh/
+id_rsa
+id_ed25519
 *.pem
 *.key
 *.p12
 *.pfx
-*.log
+
+# Local editor and OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

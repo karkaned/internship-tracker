@@ -57,7 +57,10 @@
           <span class="badge {{ email.status|replace(' ', '-') }}"><i></i>{{ email.status }}</span>
         </div>
         {% if not email.applied_to %}
-          <button class="review" data-url="{{ url_for('apply_email', event_id=email.id) }}">Review</button>
+          <button class="review"
+                  data-company="{{ email.suggested_company or '' }}"
+                  data-position="{{ email.suggested_position or '' }}"
+                  data-url="{{ url_for('apply_email', event_id=email.id) }}">Review</button>
         {% endif %}
       </article>
       {% endfor %}
@@ -140,6 +143,7 @@
       </select>
     </label>
     <fieldset id="new-fields" hidden disabled>
+      <p id="suggestion-note" hidden>Check the suggested details and edit them before saving.</p>
       <label>Company name<input name="company" maxlength="100" pattern=".*\S.*" required></label>
       <label>Position<input name="position" maxlength="100" pattern=".*\S.*" required></label>
       <label>Application date<input name="applied_on" type="date" required aria-describedby="date-help"></label>

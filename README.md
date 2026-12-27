@@ -1,10 +1,31 @@
 # Internship Tracker
 
-A single-user Flask dashboard that turns recruiting emails into **reviewable application updates**. Track applications manually or connect Gmail through n8n and use a local Ollama model to suggest the employer, role and hiring stage.
+**[Try the live demo](https://karkaned-tracker.onrender.com)**
 
-**Python · Flask · SQLite · Jinja · JavaScript**
+Track internship applications from first submission to final decision. Try reviewing a fictional interview invitation in the demo, or run the tracker locally to manage your own applications.
 
-[Run locally](#run-locally) · [Render demo](#public-demo-on-render) · [AI workflow](#optional-ai-workflow) · [REST API](#rest-api) · [Tests](#tests)
+**Python | Flask | SQLite | Jinja | JavaScript**
+
+[Run locally](#run-locally) | [Render setup](#public-demo-on-render) | [AI workflow](#optional-ai-workflow) | [REST API](#rest-api) | [Tests](#tests)
+
+## Project features
+
+- **Track applications.** Add, edit and delete records with a company, position, application date and status.
+- **See progress at a glance.** Filter the dashboard by Applied, Interview, Offer or Rejected while keeping the overall counts visible.
+- **Review email suggestions.** Match a message to an existing application or create one from editable company and role suggestions. Enter the actual application date yourself.
+- **Handle uncertain results.** When a message is marked **Needs review**, choose a status before approving it.
+- **Prevent duplicate updates.** Repeated deliveries of the same message share one inbox entry. Once you approve it, retries leave the application unchanged.
+
+## Public demo vs. local AI integration
+
+| | Public demo | Local tracker with optional AI |
+| --- | --- | --- |
+| Getting started | Open the demo in a browser. No account or setup required. | Run Flask locally. Manual tracking works immediately. |
+| Email and AI | Fictional messages come with simulated suggestions. No Gmail account or model is connected. | Configure n8n to forward Gmail metadata and use a local Ollama model to suggest the company, role and status. |
+| Data | Each browser session gets temporary sample data. **Reset demo** restores your examples. | SQLite saves your applications and inbox history on your computer across restarts. |
+| Automation | External API writes are disabled. | An API key enables application creation and email delivery from n8n. |
+
+In both modes, you decide whether to apply each email suggestion. To try it, open **Review** on the Lumen Orchard invitation, select the matching application and click **Apply status**. Use fictional details only in the public demo.
 
 ## How it works
 
@@ -62,7 +83,7 @@ On macOS or Linux use `DEMO_MODE=true .venv/bin/python -m flask --app app run --
 
 ### Deployment settings
 
-Once the demo files are available on GitHub, connect the repository as a [Render Blueprint](https://render.com/docs/blueprint-spec) using [render.yaml](render.yaml). Review the free plan before creating the service. For manual setup use these [Flask service settings](https://render.com/docs/deploy-flask).
+To host your own demo, connect your repository as a [Render Blueprint](https://render.com/docs/blueprint-spec) using [render.yaml](render.yaml). Review the free plan before creating the service. For manual setup use these [Flask service settings](https://render.com/docs/deploy-flask).
 
 | Setting | Value |
 | --- | --- |

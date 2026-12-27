@@ -75,7 +75,10 @@
           <span class="badge {{ email.status|replace(' ', '-') }}"><i></i>{{ email.status }}</span>
         </div>
         {% if not email.applied_to %}
+          {% set candidates = matches[email.id] %}
           <button class="review"
+                  data-match-count="{{ candidates|length }}"
+                  data-match-id="{{ candidates[0] if candidates|length == 1 else '' }}"
                   data-company="{{ email.suggested_company or '' }}"
                   data-position="{{ email.suggested_position or '' }}"
                   data-url="{{ url_for('apply_email', event_id=email.id) }}">Review</button>
@@ -151,8 +154,9 @@
     <input type="hidden" name="token" value="{{ session.token }}">
     <input type="hidden" name="snapshot">
     <input type="hidden" name="suggested_status">
+    <input type="hidden" name="auto_matched">
     <label>Application
-      <select name="application_id" required>
+      <select name="application_id" required aria-describedby="match-note">
         <option value="">Choose an application</option>
         <option value="new">Create new application</option>
         {% for item in choices %}
@@ -160,6 +164,7 @@
         {% endfor %}
       </select>
     </label>
+    <p class="message" id="match-note" hidden></p>
     <fieldset id="new-fields" hidden disabled>
       <p id="suggestion-note" hidden>Check the suggested details and edit them before saving.</p>
       <label>Company name<input name="company" maxlength="100" pattern=".*\S.*" required></label>

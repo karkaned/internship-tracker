@@ -163,3 +163,17 @@ class DemoTests(unittest.TestCase):
             self.assertEqual(self.a.post("/inbox/1/apply", data=form).status_code, 409)
         self.assertIn("3 pending", self.a.get("/").text)
         self.assertEqual(self.a.post("/inbox/1/apply", data=form).status_code, 302)
+
+    def test_matches_use_only_the_current_visitor_workspace(self):
+        page = self.a.get("/").text
+        self.assertIn('data-match-id="1"', page)
+        self.assertIn('data-match-id="2"', page)
+        self.assertEqual(page.count('data-match-count="0"'), 1)
+        duplicate = dict(self.values, token=self.token(self.a), company="Lumen Orchard",
+                         position="Software Engineering Intern")
+        self.a.post("/add", data=duplicate)
+        page = self.a.get("/").text
+        self.assertIn('data-match-count="2"', page)
+        self.assertNotIn('data-match-id="1"', page)
+        self.assertIn('data-match-id="1"', self.b.get("/").text)
+        self.assertIn("3 pending", page)

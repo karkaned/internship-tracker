@@ -36,6 +36,22 @@ const reviewDialog = document.querySelector("#review-dialog");
 const reviewForm = document.querySelector("#review-form");
 const target = reviewForm.elements.application_id;
 const manualStatus = reviewForm.elements.manual_status;
+const matchNote = document.querySelector("#match-note");
+
+function preselectApplication({ matchId, matchCount, company, position }) {
+  target.value = matchId || "";
+  reviewForm.elements.auto_matched.value = matchId ? "yes" : "";
+  matchNote.hidden = false;
+  if (matchId) {
+    matchNote.textContent = "Company and position match. Check the selection before applying.";
+  } else if (Number(matchCount) > 1) {
+    matchNote.textContent = `${matchCount} applications match ${company} / ${position}. Choose by date or ID.`;
+  } else if (company && position) {
+    matchNote.textContent = "No exact match. Choose an application or create a new one.";
+  } else {
+    matchNote.textContent = "Missing company or position. Choose an application or create a new one.";
+  }
+}
 
 function showCurrentStatus() {
   const option = target.selectedOptions[0];
@@ -59,6 +75,7 @@ document.querySelectorAll(".review").forEach(button => {
     const email = button.closest("article");
     reviewForm.reset();
     reviewForm.action = button.dataset.url;
+    preselectApplication(button.dataset);
     const { company, position } = button.dataset;
     reviewForm.elements.company.value = company;
     reviewForm.elements.position.value = position;
@@ -98,7 +115,11 @@ reviewForm.addEventListener("submit", async event => {
     submit.disabled = false;
   }
 });
-target.onchange = showCurrentStatus;
+target.onchange = () => {
+  reviewForm.elements.auto_matched.value = "";
+  matchNote.hidden = true;
+  showCurrentStatus();
+};
 manualStatus.onchange = showCurrentStatus;
 document.querySelector("#cancel-review").onclick = () => reviewDialog.close();
 document.querySelector("#refresh").onclick = () => location.reload();

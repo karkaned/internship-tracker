@@ -25,7 +25,17 @@ Track internship applications from first submission to final decision. Try revie
 | Data | Each browser session gets temporary sample data. **Reset demo** restores your examples. | SQLite saves your applications and inbox history on your computer across restarts. |
 | Automation | External API writes are disabled. | An API key enables application creation and email delivery from n8n. |
 
-In both modes, you decide whether to apply each email suggestion. To try it, open **Review** on the Lumen Orchard invitation, select the matching application and click **Apply status**. Use fictional details only in the public demo.
+In both modes, you decide whether to apply each email suggestion. To try it, open **Review** on the Lumen Orchard invitation, check the preselected application and click **Apply status**. Use fictional details only in the public demo.
+
+### How email matching works
+
+When the dashboard loads, the tracker compares the suggested company and position with every application in your workspace, including those hidden by filters. Both fields must match after ignoring case and extra whitespace.
+
+- **One match** preselects the application. Check it or choose a different record.
+- **Multiple matches** leave the selector blank. Use the application date or ID to choose the right record.
+- **Missing details or no match** let you select an existing record manually or create a new application.
+
+Opening or canceling a review leaves your data unchanged. Click **Apply status** to confirm an update. If an automatic match changes before confirmation, refresh and review it again.
 
 ## How it works
 

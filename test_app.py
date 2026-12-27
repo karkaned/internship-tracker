@@ -317,3 +317,65 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(done["applied_to"], "Saved")
         self.assertEqual(self.send_email(message_id="old", position="Intern").status_code, 200)
         self.assertEqual(self.inbox_state()[0], [old | {"suggested_position": "Intern"}, done])
+
+    def test_unique_match_ignores_case_spacing_and_status_filter(self):
+        self.client.post("/add", data=self.data)
+        self.client.post("/add", data=dict(self.data, position="Marketing Intern"))
+        self.client.post("/add", data=dict(self.data, company="Northwind Labs"))
+        self.send_email(company=" NORTHWIND ", position="data   INTERN")
+        before = self.inbox_state()
+        page = self.client.get("/?status=Offer").text
+        self.assertIn('data-match-count="1"', page)
+        self.assertIn('data-match-id="1"', page)
+        self.assertEqual(self.inbox_state(), before)
+        snapshot = page.split('value="1" data-status="Applied" data-snapshot="')[1].split('"')[0]
+        form = dict(application_id="1", snapshot=snapshot, token=self.data["token"],
+                    suggested_status="Interview", auto_matched="yes")
+        self.assertEqual(self.client.post("/inbox/1/apply", data=form).status_code, 302)
+        emails, rows = self.inbox_state()
+        self.assertEqual([row["status"] for row in rows], ["Interview", "Applied", "Applied"])
+        self.assertIsNotNone(emails[0]["applied_to"])
+
+    def test_missing_or_inexact_suggestions_leave_selection_blank(self):
+        self.client.post("/add", data=self.data)
+        for i, fields in enumerate([{}, dict(company="Northwind"), dict(position="Data Intern"),
+                                    dict(company="Northwind", position="Data"),
+                                    dict(company="North", position="Data Intern")]):
+            self.send_email(message_id=str(i), **fields)
+        page = self.client.get("/").text
+        self.assertEqual(page.count('data-match-id=""'), 5)
+        self.assertEqual(page.count('data-match-count="0"'), 5)
+
+    def test_multiple_matches_require_manual_choice_even_across_filters(self):
+        self.client.post("/add", data=self.data)
+        self.client.post("/add", data=dict(self.data, applied_on="2026-04-01", status="Offer"))
+        self.send_email(company="Northwind", position="Data Intern")
+        page = self.client.get("/?status=Applied").text
+        self.assertIn('data-match-count="2"', page)
+        self.assertIn('data-match-id=""', page)
+        before = self.inbox_state()
+        url = "/inbox/1/apply"
+        form = dict(token=self.data["token"], suggested_status="Interview")
+        self.assertEqual(self.client.post(url, data=form).status_code, 400)
+        self.assertEqual(self.inbox_state(), before)
+        snapshot = page.split('value="2" data-status="Offer" data-snapshot="')[1].split('"')[0]
+        form.update(application_id="2", snapshot=snapshot)
+        self.assertEqual(self.client.post(url, data=form).status_code, 302)
+        self.assertEqual([row["status"] for row in self.inbox_state()[1]], ["Applied", "Interview"])
+
+    def test_retry_or_new_duplicate_invalidates_preselection(self):
+        self.client.post("/add", data=self.data)
+        self.send_email(company="Northwind", position="Data Intern")
+        page = self.client.get("/").text
+        snapshot = page.split('data-snapshot="')[1].split('"')[0]
+        form = dict(token=self.data["token"], suggested_status="Interview",
+                    application_id="1", snapshot=snapshot, auto_matched="yes")
+        self.send_email(company="Different company")
+        self.assertIn('data-match-count="0"', self.client.get("/").text)
+        self.assertEqual(self.client.post("/inbox/1/apply", data=form).status_code, 409)
+        self.send_email(company="Northwind")
+        self.client.post("/add", data=dict(self.data, applied_on="2026-04-01"))
+        self.assertEqual(self.client.post("/inbox/1/apply", data=form).status_code, 409)
+        emails, rows = self.inbox_state()
+        self.assertIsNone(emails[0]["applied_to"])
+        self.assertTrue(all(row["status"] == "Applied" for row in rows))

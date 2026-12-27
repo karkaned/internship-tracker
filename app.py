@@ -171,6 +171,31 @@ def check_api_request():
         return {"error": "Expected a JSON object."}, 400
 
 
+def match_key(company, position):
+    """Only complete company and position pairs can match."""
+    company = " ".join((company or "").casefold().split())
+    position = " ".join((position or "").casefold().split())
+    if company and position:
+        return company, position
+    return None
+
+
+def application_matches(applications, emails):
+    """Index all applications once, including those hidden by the dashboard filter."""
+    by_role = {}
+    for row in applications:
+        key = match_key(row["company"], row["position"])
+        if key:
+            by_role.setdefault(key, []).append(row["id"])
+
+    matches = {}
+    for email in emails:
+        if email["applied_to"] is None:
+            key = match_key(email["suggested_company"], email["suggested_position"])
+            matches[email["id"]] = by_role.get(key, [])
+    return matches
+
+
 @app.get("/")
 def dashboard():
     selected = request.args.get("status", "")
@@ -191,7 +216,7 @@ def dashboard():
         choices = db.execute("SELECT * FROM applications ORDER BY company, position, id").fetchall()
     return render_template(
         "dashboard.html", emails=emails, choices=choices,
-        pending=pending,
+        pending=pending, matches=application_matches(choices, emails),
         rows=rows, counts=counts, total=sum(counts.values()),
         statuses=STATUSES, selected=selected, today=date.today().isoformat(),
     )
@@ -359,6 +384,11 @@ def apply_email(event_id):
             application_id = request.form.get("application_id", type=int)
             if not application_id or not 0 < application_id < 2**63:
                 abort(400, "Select an application.")
+            # A retry or another tab may have changed the match since the page loaded.
+            if request.form.get("auto_matched") == "yes":
+                rows = db.execute("SELECT id, company, position FROM applications")
+                if application_matches(rows, [email])[event_id] != [application_id]:
+                    abort(409, "The application match changed. Refresh and review again.")
             target = db.execute("SELECT * FROM applications WHERE id=?", (application_id,)).fetchone()
             if not target:
                 abort(404, "Application no longer exists.")

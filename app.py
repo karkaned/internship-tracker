@@ -10,6 +10,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 
+import discovery
 import jooble
 from demo import DemoStore, MAX_APPLICATIONS, configure_demo, sample_jobs
 from jobs import recommend
@@ -83,6 +84,8 @@ def initialize_tables(db):
             settings TEXT NOT NULL
         )
     """)
+    if not app.config["DEMO_MODE"]:
+        discovery.initialize(db)
     upgrade_email_table(db)
 
 
@@ -123,7 +126,7 @@ def prepare_request():
         g.db = demo_store.open(initialize_tables, writing=request.method == "POST")
         return
 
-    if request.endpoint in {"create_application", "create_email_event"}:
+    if request.endpoint in {"create_application", "create_email_event", "discover_jobs"}:
         return check_api_request()
     if "token" not in session:
         session["token"] = secrets.token_hex(32)
@@ -266,12 +269,59 @@ def dashboard():
         choices = db.execute("SELECT * FROM applications ORDER BY company, position, id").fetchall()
     return render_template(
         "dashboard.html", emails=emails, choices=choices,
+        discovery_state=None if app.config["DEMO_MODE"] else discovery.summary(db),
         prefs=load_preferences(db), pref_options=OPTIONS, sponsorship_options=SPONSORSHIP,
         pending=pending, matches=application_matches(choices, emails),
         rows=rows, counts=counts, total=sum(counts.values()),
         weeks=weekly_activity(db, today), distribution=status_distribution(counts),
         statuses=STATUSES, selected=selected, today=today.isoformat(),
     )
+
+
+@app.post("/api/jobs/discover")
+def discover_jobs():
+    data = request.get_json()
+    batch = data.get("batch", 0)
+    if data.keys() - {"batch"} or type(batch) is not int or batch < 0:
+        return {"error": "Only an optional non-negative integer batch is accepted."}, 400
+    try:
+        return discovery.discover(get_db(), batch)
+    except ValueError:
+        return {"error": "Invalid discovery batch."}, 400
+    except jooble.SearchError as error:
+        return {"error": str(error)}, 429 if str(error) == jooble.LIMIT else 503
+
+
+@app.get("/jobs/notifications")
+def discovery_status():
+    if app.config["DEMO_MODE"]:
+        abort(403)
+    return discovery.summary(get_db()), 200, {"Cache-Control": "no-store"}
+
+
+@app.get("/jobs/discovered")
+def discovered_jobs():
+    if app.config["DEMO_MODE"]:
+        abort(403)
+    number = request.args.get("page", 1, type=int)
+    if not 1 <= number <= 10**9:
+        abort(400)
+    jobs, info = discovery.page(get_db(), number)
+    return render_template("jobs.html", jobs=jobs, info=info), 200, {"Cache-Control": "no-store"}
+
+
+@app.post("/jobs/seen")
+def mark_discoveries_seen():
+    if app.config["DEMO_MODE"]:
+        abort(403)
+    latest = request.form.get("through", type=int)
+    if not latest or not 0 < latest < 2**63:
+        abort(400)
+    db = get_db()
+    with db:
+        db.execute("UPDATE discovered_jobs SET seen=1 WHERE id <= ? AND seen=0", (latest,))
+    return redirect(url_for("dashboard", status=request.args.get("status") or None,
+                            _anchor="recommended-jobs"))
 
 
 @app.post("/jobs/search")

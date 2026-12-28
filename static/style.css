@@ -351,3 +351,22 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .match-body ul { margin: 0; padding-left: 18px; }
 .match-body p { margin-top: 10px; }
 .match-body blockquote { margin: 4px 0; padding-left: 10px; border-left: 2px solid var(--purple); }
+
+/* Scheduled job discovery */
+.discovery-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px;
+  padding: 12px 23px; border-top: 1px solid var(--line);
+}
+.discovery-bar button { font-size: 13px; padding: 7px 10px; color: var(--purple); }
+.discovery-bar form { margin-left: auto; }
+.discovery-bar form button { border-color: transparent; }
+.discovery-bar time { color: #d0cddd; margin-left: 5px; }
+.new-jobs { color: var(--muted); background: #262936; border-radius: 15px; padding: 2px 9px; font-size: 12px; }
+.new-jobs.unread { color: #87ebc5; background: #16362f; }
+.discovered-date { margin-bottom: 6px; }
+.discovery-bar + #job-message:not(:empty) { padding-top: 12px; }
+@media (max-width: 760px) {
+  .discovery-bar { padding: 12px 15px; }
+  .discovery-bar form { margin-left: 0; }
+  .discovery-bar time { display: block; margin-left: 0; }
+}

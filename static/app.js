@@ -150,18 +150,24 @@ const findButton = searchForm.querySelector("button");
 const jobResults = document.querySelector("#job-results");
 const jobMessage = document.querySelector("#job-message");
 
-async function findJobs(batch = 0) {
+const discoveries = document.querySelector("#discoveries");
+discoveries?.addEventListener("click", () => findJobs(0, 1));
+
+async function findJobs(batch = 0, archivePage = 0) {
   if (findButton.disabled) return;
   findButton.disabled = true;
+  if (discoveries) discoveries.disabled = true;
   jobResults.setAttribute("aria-busy", "true");
   jobResults.hidden = true;
-  jobMessage.textContent = "Finding jobs using your saved preferences…";
+  jobMessage.textContent = archivePage ? "Loading saved discoveries…" : "Finding jobs using your saved preferences…";
   const body = new FormData(searchForm);
   body.set("batch", batch);
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), 30000);
   try {
-    const response = await fetch(searchForm.action, { method: "POST", body, signal: controller.signal });
+    const response = archivePage
+      ? await fetch(discoveries.dataset.url + "?page=" + archivePage, { signal: controller.signal })
+      : await fetch(searchForm.action, { method: "POST", body, signal: controller.signal });
     if (!response.ok) {
       jobMessage.textContent = response.status === 503 && response.headers.get("content-type")?.startsWith("text/plain")
         ? await response.text() : "Could not search. Refresh the dashboard and try again.";
@@ -174,13 +180,14 @@ async function findJobs(batch = 0) {
     jobMessage.textContent = jobResults.querySelector(".job-summary div").textContent.trim();
     jobResults.hidden = false;
     enhanceMatches();
-    if (batch) searchForm.scrollIntoView({ block: "start" });
+    if (batch || archivePage > 1) searchForm.scrollIntoView({ block: "start" });
   } catch {
     jobMessage.textContent = "The search could not finish. Check your connection and try again.";
   } finally {
     clearTimeout(deadline);
     jobResults.removeAttribute("aria-busy");
     findButton.disabled = false;
+    if (discoveries) discoveries.disabled = false;
   }
 }
 
@@ -201,6 +208,8 @@ jobResults.onclick = event => {
     hidden.slice(0, 4).forEach(card => card.hidden = false);
     hidden[0].querySelector("a, button").focus({ preventScroll: true });
     if (hidden.length <= 4) button.remove();
+  } else if (button.dataset.page) {
+    findJobs(0, Number(button.dataset.page));
   } else if (button.dataset.batch) {
     findJobs(button.dataset.batch);
   } else if (button.matches(".preview-job")) {
@@ -296,4 +305,33 @@ async function enhanceMatches() {
     ? "Local analysis complete. Expand a score to see the breakdown."
     : "Local analysis unavailable. Remaining scores use rule-based matching.";
   if (completed) sortMatches();
+}
+
+// Refresh local counters only. Never start a search from a browser timer.
+const discoveryBar = document.querySelector(".discovery-bar");
+async function updateDiscoveryBadge() {
+  if (document.hidden || !discoveryBar) return;
+  try {
+    const response = await fetch(discoveryBar.dataset.statusUrl);
+    if (!response.ok) return;
+    const { unread, latest, last_success } = await response.json();
+    const badge = discoveryBar.querySelector(".new-jobs");
+    const form = discoveryBar.querySelector("form");
+    const time = discoveryBar.querySelector("time");
+    const label = "New Jobs · " + unread;
+    if (badge.textContent !== label) badge.textContent = label;
+    badge.classList.toggle("unread", unread > 0);
+    form.hidden = !unread;
+    form.elements.through.value = latest || "";
+    if (last_success) {
+      time.dateTime = last_success;
+      time.textContent = last_success.slice(0, 16).replace("T", " ") + " UTC";
+    }
+  } catch {
+    // Leave the last known count visible while the local server is offline.
+  }
+}
+if (discoveryBar) {
+  setInterval(updateDiscoveryBadge, 60000);
+  document.addEventListener("visibilitychange", updateDiscoveryBadge);
 }

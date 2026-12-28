@@ -1,6 +1,7 @@
 <div class="job-summary">
   <div>
     <b>{{ jobs|length }} {{ 'job' if jobs|length == 1 else 'jobs' }}</b>
+    {% if info.archive %} &middot; Saved discoveries &middot; Page {{ info.page }}{% endif %}
     {% if info.locations %} &middot; {{ info.locations|join(' / ') }}{% endif %}
     {% if info.cached %} &middot; Cached{% endif %}
   </div>
@@ -11,12 +12,16 @@
 </div>
 {% if info.warning %}<p role="alert">{{ info.warning }}</p>{% endif %}
 {% if jobs %}
+{% if info.archive %}<p>Scores reflect preferences and posting details at discovery time. Check the posting for current availability.</p>{% endif %}
 <p>Match scores measure preference compatibility only. They do not predict hiring chances. {% if not config.DEMO_MODE %}If Jooble blocks a link, the secondary button searches Google for the opening. {% endif %}Check the full posting for eligibility. Unknown means the excerpt gives no clear answer.</p>
 <p id="analysis-state" role="status" data-url="{{ url_for('analyze_job') }}">{% if config.DEMO_MODE %}Simulated analysis using fictional jobs. No AI service is connected.{% endif %}</p>
 <div class="job-grid">
   {% for job in jobs %}
   <article class="job-card" data-updated="{{ job.updated }}" {% if job.analysis_id %}data-analysis="{{ job.analysis_id }}"{% endif %} {% if loop.index > 4 %}hidden{% endif %}>
     <div>
+      {% if info.archive %}
+      <p class="discovered-date">{% if job.unread %}<span class="new-jobs unread">New</span> {% endif %}Discovered {{ job.discovered_at[:10]|display_date }}</p>
+      {% endif %}
       <h3>{{ job.title }}</h3>
       <p class="job-company">{{ job.company or 'Unknown company' }} &middot; {{ job.location or 'Unknown location' }}</p>
     </div>
@@ -58,9 +63,15 @@
   {% endfor %}
 </div>
 {% else %}
+{% if info.archive %}
+<p>No saved discoveries yet. Connect n8n to the local discovery endpoint to start collecting jobs.</p>
+{% else %}
 <p>No jobs found. Try a broader title or location in Job Preferences and save your changes.</p>
+{% endif %}
 {% endif %}
 <div class="job-pages">
   {% if jobs|length > 4 %}<button type="button" id="more-jobs">Show more jobs</button>{% endif %}
+  {% if info.archive and info.page > 1 %}<button type="button" data-page="{{ info.page - 1 }}">Newer discoveries</button>{% endif %}
+  {% if info.more %}<button type="button" data-page="{{ info.page + 1 }}">Older discoveries</button>{% endif %}
   {% if info.next_batch %}<button type="button" data-batch="{{ info.next_batch }}">Search next group</button>{% endif %}
 </div>

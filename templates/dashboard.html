@@ -78,6 +78,21 @@
         <button class="primary">{{ icon('search') }} Find Jobs</button>
       </form>
     </div>
+    {% if discovery_state %}
+    <div class="discovery-bar" data-status-url="{{ url_for('discovery_status') }}">
+      <button type="button" id="discoveries" data-url="{{ url_for('discovered_jobs') }}">
+        Discoveries <span aria-live="polite" class="new-jobs{% if discovery_state.unread %} unread{% endif %}">New Jobs · {{ discovery_state.unread }}</span>
+      </button>
+      <p>Last successful discovery search
+        <time {% if discovery_state.last_success %}datetime="{{ discovery_state.last_success }}"{% endif %}>{{ discovery_state.last_success[:16]|replace('T', ' ') ~ ' UTC' if discovery_state.last_success else 'Never' }}</time>
+      </p>
+      <form action="{{ url_for('mark_discoveries_seen', status=selected or none) }}" method="post" {% if not discovery_state.unread %}hidden{% endif %}>
+        <input type="hidden" name="token" value="{{ session.token }}">
+        <input type="hidden" name="through" value="{{ discovery_state.latest }}">
+        <button>Mark all as seen</button>
+      </form>
+    </div>
+    {% endif %}
     <p id="job-message" role="status"></p>
     <div id="job-results" hidden></div>
   </section>

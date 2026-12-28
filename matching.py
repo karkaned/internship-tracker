@@ -150,14 +150,19 @@ def analyze_cached_job(db, prefs, key):
         for job in json.loads(row[0]):
             if fingerprint(job, prefs) != key:
                 continue
-            cached = db.execute("SELECT evidence FROM job_analysis WHERE fingerprint=? AND expires>?",
-                                (key, time.time())).fetchone()
-            if cached:
-                evidence = json.loads(cached[0])
-            else:
-                evidence = ollama_evidence(job, prefs)
-                with db:
-                    db.execute("INSERT OR REPLACE INTO job_analysis VALUES (?, ?, ?)",
-                               (key, time.time() + TTL, json.dumps(evidence)))
-            return dict(compare(job, prefs, evidence), source="Ollama · cached" if cached else "Ollama")
+            return analyze_listing(db, job, prefs, key)
     return None
+
+
+def analyze_listing(db, job, prefs, key):
+    """Share validated model evidence between manual searches and discovery."""
+    cached = db.execute("SELECT evidence FROM job_analysis WHERE fingerprint=? AND expires>?",
+                        (key, time.time())).fetchone()
+    if cached:
+        evidence = json.loads(cached[0])
+    else:
+        evidence = ollama_evidence(job, prefs)
+        with db:
+            db.execute("INSERT OR REPLACE INTO job_analysis VALUES (?, ?, ?)",
+                       (key, time.time() + TTL, json.dumps(evidence)))
+    return dict(compare(job, prefs, evidence), source="Ollama · cached" if cached else "Ollama")

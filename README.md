@@ -13,6 +13,7 @@ Track internship applications from first submission to final decision. Try revie
 - **Track applications.** Add, edit and delete records with a company, position, application date and status.
 - **See progress at a glance.** Filter the dashboard by Applied, Interview, Offer or Rejected while keeping the overall counts visible.
 - **Find jobs.** Search Jooble in local mode or explore fictional openings in demo mode. Rank postings by your saved preferences and confirm before adding a record.
+- **Discover new openings.** Schedule local searches from n8n and review saved matches from the New Jobs badge.
 - **Explore analytics.** Compare weekly application activity and current status shares across your entire workspace.
 - **Review email suggestions.** Match a message to an existing application or create one from editable company and role suggestions. Enter the actual application date yourself.
 - **Handle uncertain results.** When a message is marked **Needs review**, choose a status before approving it.
@@ -26,7 +27,7 @@ Track internship applications from first submission to final decision. Try revie
 | Job search | Fictional listings ranked within each visitor's session. No external search calls. | Optional US Jooble search with local ranking and caching. |
 | Email and AI | Fictional messages come with simulated suggestions. No Gmail account or model is connected. | Configure n8n to forward Gmail metadata and use a local Ollama model to suggest the company, role and status. |
 | Data | Each browser session gets temporary sample data. **Reset demo** restores your examples. | SQLite saves your applications and inbox history on your computer across restarts. |
-| Automation | External API writes are disabled. | An API key enables application creation and email delivery from n8n. |
+| Automation | External API writes are disabled. | A tracker key enables application creation, email delivery and scheduled job discovery from n8n. |
 
 In both modes, you decide whether to apply each email suggestion. To try it, open **Review** on the Lumen Orchard invitation, check the preselected application and click **Apply status**. Use fictional details only in the public demo.
 
@@ -134,7 +135,7 @@ Press Ctrl+C to stop Flask. Use only the last command to restart it. Refresh ope
 
 ## Public demo on Render
 
-The demo uses invented companies and simulated AI suggestions. It makes no Jooble, Gmail, n8n or Ollama requests. The two JSON write endpoints return **403**, even when a request supplies a valid API key. Local mode remains the default outside Render.
+The demo uses invented companies and simulated AI suggestions. It makes no Jooble, Gmail, n8n or Ollama requests. All three automation endpoints return **403**, even when a request supplies a valid API key. Local mode remains the default outside Render.
 
 ### Preview without changing your local setup
 
@@ -220,7 +221,35 @@ If n8n runs in Docker or the cloud, its loopback address points to its own envir
 
 ## REST API
 
-Both endpoints accept JSON objects with `Content-Type: application/json` and an `X-API-Key` header. All examples use synthetic data.
+All three automation endpoints accept JSON objects with `Content-Type: application/json` and an `X-API-Key` header. All examples use synthetic data.
+
+### `POST /api/jobs/discover`
+
+Schedule a local search independently of Gmail. The tracker uses the current saved Job Preferences, including the usual nationwide internship default when no preferences are saved. It stores job cards in SQLite, separate from applications. It never applies for jobs or creates application records automatically.
+
+1. Keep the local tracker running with `TRACKER_API_KEY` and the US `JOOBLE_API_KEY` configured in `.env`. Start Ollama for local AI scoring. Open **Job Preferences** and save your search criteria.
+2. In n8n, connect a [Schedule Trigger](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.scheduletrigger/) to an [HTTP Request](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/) node. Pick a daily time and check the workflow timezone.
+3. Choose **POST** and `http://127.0.0.1:5000/api/jobs/discover` when both services run directly on the same computer. For Docker use private host connectivity. Keep the tracker off the public internet. In **Generic Credential Type**, choose **Header Auth**. Store the header name `X-API-Key` and the tracker key in the n8n credential. Jooble credentials stay in Flask.
+4. Turn on **Send Body**, choose **JSON**, and send `{}`. Set a timeout of 120000 ms. Test the node once before publishing the schedule. A successful example response follows.
+
+```json
+{
+  "new_jobs": 3,
+  "total_found": 12,
+  "unread": 5,
+  "last_success": "2026-05-10T13:00:00+00:00",
+  "cached": false,
+  "next_batch": null,
+  "partial": false,
+  "warning": ""
+}
+```
+
+Each call searches one group of up to three Jooble queries. For larger profiles, enable **Pagination** with **Update a Parameter in Each Request**, choose body parameter `batch` with the numeric expression `{{ $pageCount }}` starting at zero, and stop when `{{ $response.body.next_batch === null }}`. Alternatively, send the returned integer as the next JSON body, for example `{"batch":1}`. Only the optional batch number is accepted. Requests share the manual search cache and 80-attempt daily limit. A complete batch updates the UTC timestamp, including cached or empty results. If `partial` is true, the available results are saved and the previous timestamp is retained. Inspect `warning` before retrying. A blocked batch returns 429 for quota exhaustion or 503 for a service or key problem.
+
+Discovery reuses the 24-hour model cache. It starts new model requests for up to 40 seconds per batch. When the time budget runs out or Ollama fails, the remaining jobs keep their rule-based scores. Saved cards preserve their original match breakdown and posting details across restarts. Repeated IDs, normalized URLs or matching employer/title/location combinations do not create another notification, even after cache expiry. This can also group reposts for identical roles. Saved discoveries remain in the local database until removed with that workspace. Keep backups private.
+
+Under **Recommended Jobs**, the **New Jobs** badge counts unseen discoveries. A visible dashboard checks local counts every minute and when you return to the tab. This check never contacts Jooble or Ollama. Open **Discoveries** to browse 20 saved cards per page, sorted by match within each page. **Mark all as seen** clears the badge through the displayed snapshot without deleting jobs. **Add to Tracker** still requires review, an application date and confirmation. The public demo disables discovery and has no access to these records.
 
 ### `POST /api/email-events`
 
@@ -263,7 +292,7 @@ Company and position require 1 to 100 characters after trimming. Choose **Applie
 
 A **201** response includes the new ID and saved fields. Duplicate company, position and date combinations return **409** for direct API creation and inbox creation. Matching ignores case and outer whitespace. The dashboard's standalone add form allows manual duplicates.
 
-Both APIs return **400** for invalid input, **401** for a missing or invalid API key, **415** for non-JSON requests and **503** if the server key is unset.
+All three automation endpoints return **400** for invalid input, **401** for a missing or invalid API key, **415** for non-JSON requests and **503** if the server key is unset.
 
 ## Tests
 
@@ -281,6 +310,7 @@ On macOS or Linux run `.venv/bin/python -m unittest discover -v`. The suite uses
 | [templates/dashboard.html](templates/dashboard.html) | Jinja dashboard, application editor and inbox review dialog |
 | [static/app.js](static/app.js) and [static/style.css](static/style.css) | Interactive forms, filtering, responsive layout and dark theme |
 | [preferences.py](preferences.py), [jobs.py](jobs.py) and [jooble.py](jooble.py) | Saved preferences, posting analysis and local Jooble client |
+| [discovery.py](discovery.py) and [test_discovery.py](test_discovery.py) | Scheduled search, deduplication, saved cards and unread notifications |
 | [matching.py](matching.py) and [test_matching.py](test_matching.py) | Scoring, local Ollama evidence, caching and offline regression tests |
 | [templates/jobs.html](templates/jobs.html) and [test_jobs.py](test_jobs.py) | Job cards and offline search tests |
 | [test_app.py](test_app.py) | Automated regression tests using Flask's test client |

@@ -1,0 +1,70 @@
+{% macro choices(name, label) %}
+<fieldset>
+  <legend>{{ label }}</legend>
+  <div class="pref-options">
+    {% for value in pref_options[name] %}
+    <label>
+      <input type="checkbox" name="{{ name }}" value="{{ value }}"
+             {% if value in prefs[name] %}checked{% endif %}>
+      {{ value }}
+    </label>
+    {% endfor %}
+  </div>
+</fieldset>
+{% endmacro %}
+
+{% set notices = get_flashed_messages(category_filter=['preferences']) %}
+<details id="job-preferences" {% if notices %}open{% endif %}>
+  <summary>
+    {{ icon('preferences') }}
+    <h2>Job Preferences</h2>
+    {% if notices %}<span class="saved" role="status">{{ notices[0] }}</span>{% endif %}
+    <span class="chevron">{{ icon('chevron') }}</span>
+  </summary>
+  <form method="post" action="{{ url_for('update_preferences', status=selected or none) }}" autocomplete="off">
+    <input type="hidden" name="token" value="{{ session.token }}">
+    <p>Select all that apply. Leave a group empty to keep your options open. All companies are included.</p>
+    <div class="pref-grid">
+      {{ choices('work_modes', 'Work mode') }}
+      {{ choices('employment_types', 'Employment type') }}
+      <div class="pref-wide">{{ choices('roles', 'Preferred roles') }}</div>
+      <div>
+        <label class="pref-label" for="locations">Preferred cities and locations</label>
+        <textarea id="locations" name="locations" rows="3" maxlength="1000"
+                  placeholder="Austin, TX&#10;Chicago, IL" aria-describedby="location-help">{{ prefs.locations|join('\n') }}</textarea>
+        <p id="location-help">One location per line. Nationwide search keeps these favorites.</p>
+        <label class="nationwide">
+          <input type="checkbox" name="anywhere_usa" value="yes" {% if prefs.anywhere_usa %}checked{% endif %}>
+          Search anywhere in the USA
+        </label>
+      </div>
+      <div>
+        <label class="pref-label" for="custom-titles">Custom job titles</label>
+        <textarea id="custom-titles" name="custom_titles" rows="3" maxlength="1000"
+                  placeholder="Platform Engineer&#10;Analytics Intern" aria-describedby="titles-help">{{ prefs.custom_titles|join('\n') }}</textarea>
+        <p id="titles-help">One title per line, in addition to the roles above.</p>
+      </div>
+      {{ choices('work_authorizations', 'Work authorization') }}
+      <fieldset>
+        <legend>Will you need visa sponsorship in the future?</legend>
+        <div class="pref-options">
+          {% for value in sponsorship_options %}
+          <label>
+            <input type="radio" name="future_sponsorship" value="{{ value }}"
+                   {% if value == prefs.future_sponsorship %}checked{% endif %}>
+            {{ value }}
+          </label>
+          {% endfor %}
+        </div>
+        <p>Unspecified employer sponsorship stays Unknown, regardless of your choice.</p>
+      </fieldset>
+    </div>
+    <div class="pref-footer">
+      <p>{{ 'Saved for this demo session only.' if config.DEMO_MODE else 'Saved on this computer.' }} Use Find Jobs after saving.</p>
+      <div class="actions">
+        <button type="reset">Undo changes</button>
+        <button type="submit" class="primary">Save preferences</button>
+      </div>
+    </div>
+  </form>
+</details>

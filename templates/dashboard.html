@@ -21,6 +21,10 @@
   <symbol id="plus"><path d="M5 12h14M12 5v14"/></symbol>
   <symbol id="edit"><path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/></symbol>
   <symbol id="trash"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="preferences"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
+  <symbol id="chevron"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="search"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="compass"><circle cx="12" cy="12" r="10"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5z"/></symbol>
   <symbol id="filter"><path d="M3 6h18M6 12h12M9 18h6"/></symbol>
 </svg>
 <header><div class="wrap bar">
@@ -60,6 +64,23 @@
       </a>
     {% endfor %}
   </nav>
+  {% include "preferences.html" %}
+  <section id="recommended-jobs" aria-labelledby="jobs-heading">
+    <div class="toolbar">
+      {{ icon('compass') }}
+      <div>
+        <h2 id="jobs-heading">Recommended Jobs</h2>
+        <p>{% if config.DEMO_MODE %}Explore fictional listings ranked by your saved preferences.
+        {% else %}Search Jooble using your saved preferences. Only keywords and locations are shared.{% endif %}</p>
+      </div>
+      <form id="job-search" method="post" action="{{ url_for('find_jobs') }}">
+        <input type="hidden" name="token" value="{{ session.token }}">
+        <button class="primary">{{ icon('search') }} Find Jobs</button>
+      </form>
+    </div>
+    <p id="job-message" role="status"></p>
+    <div id="job-results" hidden></div>
+  </section>
   {% include "analytics.html" %}
   <section id="inbox" aria-labelledby="inbox-heading">
     <div class="toolbar">
@@ -140,6 +161,9 @@
 <dialog aria-labelledby="title">
   <form id="editor" method="post" action="{{ url_for('save') }}">
     <h2 id="title">Add application</h2>
+    <input type="hidden" name="from_job" value="">
+    <p id="job-confirm" hidden>Check the details and enter the date you applied. Saving adds a record to your tracker only.</p>
+    <p id="job-error" role="alert" hidden></p>
     <input type="hidden" name="token" value="{{ session.token }}">
     <label>Company name<input name="company" maxlength="100" required pattern=".*\S.*" placeholder="Company" autofocus></label>
     <label>Position<input name="position" maxlength="100" required pattern=".*\S.*" placeholder="Internship title"></label>
@@ -191,5 +215,14 @@
     </div>
   </form>
 </dialog>
+{% if config.DEMO_MODE %}
+<dialog id="job-preview" aria-labelledby="preview-title">
+  <h2 id="preview-title"></h2>
+  <p id="preview-company"></p>
+  <p id="preview-description"></p>
+  <p>Fictional posting for this demo. You can practice adding it to your tracker.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+{% endif %}
 </body>
 </html>

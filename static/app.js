@@ -4,6 +4,9 @@ const addUrl = editor.action;
 
 function openEditor(button) {
   editor.reset();
+  editor.elements.from_job.value = "";
+  document.querySelector("#job-confirm").hidden = true;
+  document.querySelector("#job-error").hidden = true;
   editor.action = button ? button.dataset.url : addUrl;
   document.querySelector("#title").textContent = button ? "Edit application" : "Add application";
   if (button) {
@@ -125,7 +128,122 @@ document.querySelector("#cancel-review").onclick = () => reviewDialog.close();
 document.querySelector("#refresh").onclick = () => location.reload();
 
 document.querySelector("#reset-demo")?.addEventListener("submit", event => {
-  if (!confirm("Discard your demo changes and restore the fictional applications and emails?")) {
+  if (!confirm("Clear your demo preferences and restore the fictional applications and emails?")) {
     event.preventDefault();
+  }
+});
+
+const preferenceForm = document.querySelector("#job-preferences form");
+preferenceForm.addEventListener("input", event => {
+  preferenceForm.closest("details").querySelector(".saved")?.remove();
+  if (event.target.matches("textarea")) {
+    const tooLong = event.target.value.split("\n").some(line => Array.from(line.trim()).length > 100);
+    event.target.setCustomValidity(tooLong ? "Use up to 100 characters per line." : "");
+  }
+});
+preferenceForm.addEventListener("reset", () => {
+  preferenceForm.querySelectorAll("textarea").forEach(field => field.setCustomValidity(""));
+});
+
+const searchForm = document.querySelector("#job-search");
+const findButton = searchForm.querySelector("button");
+const jobResults = document.querySelector("#job-results");
+const jobMessage = document.querySelector("#job-message");
+
+async function findJobs(batch = 0) {
+  if (findButton.disabled) return;
+  findButton.disabled = true;
+  jobResults.setAttribute("aria-busy", "true");
+  jobResults.hidden = true;
+  jobMessage.textContent = "Finding jobs using your saved preferences…";
+  const body = new FormData(searchForm);
+  body.set("batch", batch);
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), 30000);
+  try {
+    const response = await fetch(searchForm.action, { method: "POST", body, signal: controller.signal });
+    if (!response.ok) {
+      jobMessage.textContent = response.status === 503 && response.headers.get("content-type")?.startsWith("text/plain")
+        ? await response.text() : "Could not search. Refresh the dashboard and try again.";
+      return;
+    }
+    // This fragment is rendered by our Jinja template. All listing fields are escaped.
+    const result = await response.text();
+    const page = new DOMParser().parseFromString(result, "text/html");
+    jobResults.replaceChildren(...page.body.children);
+    jobMessage.textContent = jobResults.querySelector(".job-summary div").textContent.trim();
+    jobResults.hidden = false;
+    if (batch) searchForm.scrollIntoView({ block: "start" });
+  } catch {
+    jobMessage.textContent = "The search could not finish. Check your connection and try again.";
+  } finally {
+    clearTimeout(deadline);
+    jobResults.removeAttribute("aria-busy");
+    findButton.disabled = false;
+  }
+}
+
+searchForm.onsubmit = event => {
+  event.preventDefault();
+  findJobs();
+};
+
+jobResults.onclick = event => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.id === "hide-jobs") {
+    jobResults.hidden = true;
+    jobMessage.textContent = "";
+    findButton.focus();
+  } else if (button.id === "more-jobs") {
+    const hidden = [...jobResults.querySelectorAll(".job-card[hidden]")];
+    hidden.slice(0, 4).forEach(card => card.hidden = false);
+    hidden[0].querySelector("a, button").focus({ preventScroll: true });
+    if (hidden.length <= 4) button.remove();
+  } else if (button.dataset.batch) {
+    findJobs(button.dataset.batch);
+  } else if (button.matches(".preview-job")) {
+    const card = button.closest(".job-card");
+    document.querySelector("#preview-title").textContent = card.querySelector("h3").textContent;
+    document.querySelector("#preview-company").textContent = card.querySelector(".job-company").textContent;
+    document.querySelector("#preview-description").textContent = card.querySelector(".job-description").textContent;
+    document.querySelector("#job-preview").showModal();
+  } else if (button.matches(".track-job")) {
+    openEditor();
+    document.querySelector("#title").textContent = "Add to Tracker";
+    document.querySelector("#job-confirm").hidden = false;
+    editor.elements.from_job.value = "yes";
+    editor.elements.company.value = button.dataset.company;
+    editor.elements.position.value = button.dataset.title;
+    editor.elements.applied_on.value = "";
+    editor.elements.applied_on.focus();
+  }
+};
+
+editor.addEventListener("submit", async event => {
+  if (!editor.elements.from_job.value) return;
+  event.preventDefault();
+  const submit = editor.querySelector(".primary");
+  const error = document.querySelector("#job-error");
+  submit.disabled = true;
+  error.hidden = true;
+  try {
+    const response = await fetch(editor.action, { method: "POST", body: new FormData(editor) });
+    if (response.ok) {
+      location.assign(response.url);
+      return;
+    } else if (response.status === 409) {
+      error.textContent = "Check for a duplicate application or a full demo workspace.";
+    } else if (response.status === 400) {
+      error.textContent = "Check the date and use 1 to 100 characters for each field.";
+    } else {
+      error.textContent = "Please refresh the dashboard and try again.";
+    }
+    error.hidden = false;
+  } catch {
+    error.textContent = "Could not confirm the save. Refresh before trying again.";
+    error.hidden = false;
+  } finally {
+    submit.disabled = false;
   }
 });

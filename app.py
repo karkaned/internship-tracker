@@ -1,14 +1,18 @@
 ﻿import hashlib
 import os
 import secrets
+import socket
 import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask, abort, g, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
 
-from demo import DemoStore, MAX_APPLICATIONS, configure_demo
+import jooble
+from demo import DemoStore, MAX_APPLICATIONS, configure_demo, sample_jobs
+from jobs import recommend
+from preferences import OPTIONS, SPONSORSHIP, load_preferences, save_preferences
 
 TRUE_VALUES = {"1", "true", "yes", "on"}
 on_render = os.getenv("RENDER") == "true"
@@ -21,6 +25,7 @@ if on_render and not demo_mode:
 app = Flask(__name__)
 app.config.update(
     DEMO_MODE=False,
+    TEMPLATES_AUTO_RELOAD=not demo_mode,
     TRACKER_API_KEY=os.getenv("TRACKER_API_KEY", "").strip(),
     DATABASE=Path(app.instance_path) / "tracker.sqlite3",
     SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
@@ -67,6 +72,13 @@ def initialize_tables(db):
             applied_to TEXT,
             suggested_company TEXT,
             suggested_position TEXT
+        )
+    """)
+    # One profile per database. Each demo visitor has a separate in-memory database.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS job_preferences (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            settings TEXT NOT NULL
         )
     """)
     upgrade_email_table(db)
@@ -252,11 +264,46 @@ def dashboard():
         choices = db.execute("SELECT * FROM applications ORDER BY company, position, id").fetchall()
     return render_template(
         "dashboard.html", emails=emails, choices=choices,
+        prefs=load_preferences(db), pref_options=OPTIONS, sponsorship_options=SPONSORSHIP,
         pending=pending, matches=application_matches(choices, emails),
         rows=rows, counts=counts, total=sum(counts.values()),
         weeks=weekly_activity(db, today), distribution=status_distribution(counts),
         statuses=STATUSES, selected=selected, today=today.isoformat(),
     )
+
+
+@app.post("/jobs/search")
+def find_jobs():
+    """The only search entry point. The browser submits a token and optional batch number."""
+    db = get_db()
+    prefs = load_preferences(db)
+    info = {}
+    if app.config["DEMO_MODE"]:
+        listings = sample_jobs()
+    else:
+        try:
+            batch = int(request.form.get("batch", "0"))
+        except ValueError:
+            abort(400)
+        try:
+            listings, info = jooble.search(db, prefs, batch)
+        except jooble.SearchError as error:
+            return str(error), 503, {"Content-Type": "text/plain", "Cache-Control": "no-store"}
+    html = render_template("jobs.html", jobs=recommend(listings, prefs), info=info)
+    return html, 200, {"Cache-Control": "private, no-store"}
+
+
+@app.post("/preferences")
+def update_preferences():
+    selected = request.args.get("status")
+    if selected and selected not in STATUSES:
+        abort(400)
+    try:
+        save_preferences(get_db(), request.form)
+    except ValueError as error:
+        abort(400, str(error))
+    flash("Saved", "preferences")
+    return redirect(url_for("dashboard", status=selected, _anchor="job-preferences"))
 
 
 @app.template_filter("display_date")
@@ -454,6 +501,10 @@ def save(application_id=None):
         abort(400, str(error))
     db = get_db()
     if application_id is None:
+        if request.form.get("from_job") == "yes":
+            db.execute("BEGIN IMMEDIATE")
+            if application_exists(db, values):
+                abort(409, "You already track this application for that date.")
         insert_application(db, values)
     else:
         result = db.execute("""
@@ -476,5 +527,15 @@ def delete(application_id):
     return redirect(url_for("dashboard"))
 
 
-if __name__ == "__main__":
+def run_local_server():
+    # Windows can allow two Flask development servers to listen on the same port.
+    if os.name == "nt" and not os.getenv("WERKZEUG_RUN_MAIN"):
+        with socket.socket() as probe:
+            probe.settimeout(1)
+            if probe.connect_ex(("127.0.0.1", 5000)) == 0:
+                raise SystemExit("Port 5000 is already in use. Stop the previous server before restarting.")
     app.run()
+
+
+if __name__ == "__main__":
+    run_local_server()

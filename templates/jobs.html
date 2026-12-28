@@ -1,0 +1,61 @@
+<div class="job-summary">
+  <div>
+    <b>{{ jobs|length }} {{ 'job' if jobs|length == 1 else 'jobs' }}</b>
+    {% if info.locations %} &middot; {{ info.locations|join(' / ') }}{% endif %}
+    {% if info.cached %} &middot; Cached{% endif %}
+  </div>
+  <button type="button" id="hide-jobs">Hide results</button>
+</div>
+{% if info.warning %}<p role="alert">{{ info.warning }}</p>{% endif %}
+{% if jobs %}
+<p>Best matches first. {% if not config.DEMO_MODE %}If Jooble blocks a link, the secondary button searches Google for the opening. {% endif %}Check the full posting for eligibility. Unknown means the excerpt gives no clear answer.</p>
+<div class="job-grid">
+  {% for job in jobs %}
+  <article class="job-card" {% if loop.index > 4 %}hidden{% endif %}>
+    <div>
+      <h3>{{ job.title }}</h3>
+      <p class="job-company">{{ job.company or 'Unknown company' }} &middot; {{ job.location or 'Unknown location' }}</p>
+    </div>
+    <div class="job-tags">
+      <span>{{ job.mode if job.mode != 'Unknown' else 'Work mode unknown' }}</span>
+      <span>{{ job.employment|join(' / ') or 'Employment type unknown' }}</span>
+      {% if job.salary %}<span class="salary">{{ job.salary }}</span>{% endif %}
+    </div>
+    <p class="job-description">{{ job.snippet|truncate(215, true, '…') or 'See the posting for details.' }}</p>
+    <dl>
+      {% for label, answer in job.eligibility.items() %}
+      <div><dt>{{ label }}</dt><dd class="{{ answer }}">{{ answer }}</dd></div>
+      {% endfor %}
+    </dl>
+    <div class="job-footer">
+      <p>{{ job.source or 'Jooble' }} &middot; Updated {{ job.updated|display_date if job.updated else 'Unknown' }}</p>
+      <div class="actions">
+        {% if config.DEMO_MODE %}
+        <button type="button" class="preview-job">View Job</button>
+        {% else %}
+        <a href="{{ job.link }}" target="_blank" rel="noopener noreferrer nofollow">View Job
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg>
+        </a>
+        {% set query = (job.company ~ ' ' ~ job.title ~ ' careers')|trim %}
+        <a class="company-search" href="https://www.google.com/search?{{ {'q': query}|urlencode }}"
+           target="_blank" rel="noopener noreferrer nofollow"
+           title="{{ 'Search Google for this opening' if job.company else 'Company unavailable. Search Google by title' }} in a new tab">
+          Find on company website
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></svg>
+        </a>
+        {% endif %}
+        <button type="button" class="track-job" data-company="{{ job.company }}" data-title="{{ job.title }}">
+          Add to Tracker
+        </button>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<p>No jobs found. Try a broader title or location in Job Preferences and save your changes.</p>
+{% endif %}
+<div class="job-pages">
+  {% if jobs|length > 4 %}<button type="button" id="more-jobs">Show more jobs</button>{% endif %}
+  {% if info.next_batch %}<button type="button" data-batch="{{ info.next_batch }}">Search next group</button>{% endif %}
+</div>

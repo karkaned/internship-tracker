@@ -64,6 +64,31 @@ def seed(db):
         """, messages)
 
 
+def sample_jobs():
+    """Return a fresh set of fictional vacancies for this visitor's search."""
+    from jobs import normalize_job
+
+    rows = [
+        ("Backend Engineering Intern", "Cedar Comet", "Austin, TX", "Internship", "$31 / hour",
+         "Remote. Build Python APIs and test new search tools with a mentor. CPT accepted. OPT accepted."),
+        ("Frontend Developer", "Bloom Relay", "Chicago, IL", "Full-time", "$86,000 / year",
+         "Hybrid. Design accessible dashboards for neighborhood gardens. Visa sponsorship available."),
+        ("Data Analyst Intern", "Opal Almanac", "Boston, MA", "Part-time", "$28 / hour",
+         "On-site. Explore transit data and design dashboards for city planners. CPT accepted."),
+        ("AI / ML Engineer", "Spruce Metric", "Seattle, WA", "Full-time", "$118,000 / year",
+         "Remote. Evaluate language models for science classrooms. STEM OPT accepted. Visa sponsorship offered."),
+        ("QA Automation Intern", "Cloudberry Loom", "Denver, CO", "Internship", "",
+         "Hybrid. Write end-to-end tests for our web development team. No visa sponsorship."),
+        ("Full-Stack Software Engineering Intern", "Maple Fjord", "New York, NY", "Internship", "$35 / hour",
+         "On-site. Develop web applications for local art studios. OPT accepted."),
+    ]
+    return [normalize_job({
+        "id": index, "title": title, "company": company, "location": location, "type": kind,
+        "salary": salary, "snippet": snippet, "source": "Demo", "link": f"https://jobs.example/{index}",
+        "updated": (date.today() - timedelta(days=index)).isoformat(),
+    }) for index, (title, company, location, kind, salary, snippet) in enumerate(rows)]
+
+
 class DemoStore:
     """Keep SQLite connections in one worker, ordered by last activity."""
 

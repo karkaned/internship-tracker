@@ -6,12 +6,13 @@ Track internship applications from first submission to final decision. Try revie
 
 **Python | Flask | SQLite | Jinja | JavaScript**
 
-[Run locally](#run-locally) | [Render setup](#public-demo-on-render) | [AI workflow](#optional-ai-workflow) | [REST API](#rest-api) | [Tests](#tests)
+[Run locally](#run-locally) | [Job search](#job-search-with-jooble) | [Render setup](#public-demo-on-render) | [AI workflow](#optional-ai-workflow) | [REST API](#rest-api) | [Tests](#tests)
 
 ## Project features
 
 - **Track applications.** Add, edit and delete records with a company, position, application date and status.
 - **See progress at a glance.** Filter the dashboard by Applied, Interview, Offer or Rejected while keeping the overall counts visible.
+- **Find jobs.** Search Jooble in local mode or explore fictional openings in demo mode. Rank postings by your saved preferences and confirm before adding a record.
 - **Explore analytics.** Compare weekly application activity and current status shares across your entire workspace.
 - **Review email suggestions.** Match a message to an existing application or create one from editable company and role suggestions. Enter the actual application date yourself.
 - **Handle uncertain results.** When a message is marked **Needs review**, choose a status before approving it.
@@ -22,6 +23,7 @@ Track internship applications from first submission to final decision. Try revie
 | | Public demo | Local tracker with optional AI |
 | --- | --- | --- |
 | Getting started | Open the demo in a browser. No account or setup required. | Run Flask locally. Manual tracking works immediately. |
+| Job search | Fictional listings ranked within each visitor's session. No external search calls. | Optional US Jooble search with local ranking and caching. |
 | Email and AI | Fictional messages come with simulated suggestions. No Gmail account or model is connected. | Configure n8n to forward Gmail metadata and use a local Ollama model to suggest the company, role and status. |
 | Data | Each browser session gets temporary sample data. **Reset demo** restores your examples. | SQLite saves your applications and inbox history on your computer across restarts. |
 | Automation | External API writes are disabled. | An API key enables application creation and email delivery from n8n. |
@@ -37,6 +39,31 @@ When the dashboard loads, the tracker compares the suggested company and positio
 - **Missing details or no match** let you select an existing record manually or create a new application.
 
 Opening or canceling a review leaves your data unchanged. Click **Apply status** to confirm an update. If an automatic match changes before confirmation, refresh and review it again.
+
+### Job preferences
+
+Open **Job Preferences** below the status cards. Select any combination of work modes, roles, employment types and work authorization preferences (CPT, OPT or STEM OPT). Leave a group empty for no preference. Enter one location or custom job title per line. Commas within a location are preserved. **Search anywhere in the USA** keeps your saved locations while expanding your geographic preference nationwide.
+
+Select Yes, No or Unknown for your own future visa sponsorship needs. Missing employer sponsorship information stays Unknown. The tracker makes no assumptions about sponsorship based on work authorization. Preferences are independent of employer names and existing applications. Saving them does not run a job search or contact an external service.
+
+**Save preferences** updates your profile in SQLite. **Undo changes** restores the last saved form values. Demo preferences belong to one browser session and disappear on reset or expiry. Use fictional details in the demo. Keep local backups private because they include your preferences.
+
+### Job search with Jooble
+
+1. In local mode, get a **US** key from [Jooble](https://jooble.org/api/about). Add `JOOBLE_API_KEY=` to the existing project-root `.env` and paste your key after the equals sign. If you have no `.env`, copy [.env.example](.env.example) first. Restart Flask. Leave the example blank and keep the real key off Git and Render.
+2. Open **Job Preferences** and save your choices. Under **Recommended Jobs**, select **Find Jobs**. Opening the dashboard or saving preferences alone never calls Jooble. With no preferences, the search defaults to internships across the USA.
+3. Use **View Job** to check the actual posting. **Add to Tracker** opens an editable form. Enter the date you applied, check the status and choose **Save application**. This records an application locally. It does not submit anything to an employer. Canceling leaves your records untouched.
+4. In demo mode, use the same controls without a key. **View Job** opens a fictional preview. Reset clears your demo preferences and changes.
+
+**If a job link is blocked.** **View Job** opens the complete original Jooble URL in a new tab. If Cloudflare blocks the posting, choose **Find on company website** to open a Google search for the company, title and “careers” in another tab. This sends the search terms to Google only when clicked. Verify the employer's domain before applying. If the company is missing, the same button searches by title. Demo previews stay local.
+
+**What is shared.** The browser posts a session form token to `/jobs/search`. Flask sends search keywords (roles, custom titles or employment terms), location and paging options over HTTPS using the [official Jooble REST API](https://help.jooble.org/en/support/solutions/articles/60001448238-rest-api-documentation). Only enter public search terms in free-text fields. The server reads the key locally. Jooble puts it in the request path, so keep HTTP debugging and URL tracing off. Authorization preferences, sponsorship requirements, inbox messages and application records stay local.
+
+**How recommendations work.** Jooble searches job titles and descriptions across employers. The tracker groups titles and searches each location separately. Nationwide search or an empty location list uses USA. Work mode, employment type, title, location and explicit eligibility statements influence the order. Results can include partial matches. Needing future sponsorship favors explicit support. Selecting No or Unknown leaves sponsorship neutral. Missing, ambiguous and conflicting statements display **Unknown**. An OPT mention alone cannot establish STEM OPT eligibility. Excerpts can be incomplete, so verify the posting before applying.
+
+**Limits and privacy.** The tracker groups up to three queries per click and requests 20 listings per query. Use **Search next group** for additional groups and **Show more jobs** to reveal more results without another request. Duplicate posting IDs, links and matching employer/title/location combinations are combined within each result set. Search responses are cached in local SQLite for 30 minutes and expired entries are pruned on the next search. Changing ranking preferences reuses matching cached queries.
+
+Each local database limits outbound attempts to **80 per UTC day**, including failed requests, across tabs and restarts. Jooble's free limit is 100 per day per country key. Other apps using the same key can consume that allowance. A provider rate-limit response pauses new requests until midnight UTC. Cached results remain available. Each connection has a seven-second socket timeout and no automatic retries. For access errors, check the US key in `.env` and restart Flask. For network errors, try again later.
 
 ### Reading the analytics
 
@@ -80,11 +107,11 @@ python3 -m venv .venv
 
 Open [the dashboard](http://127.0.0.1:5000). Select **Add application**, enter a company, position and date, then save. Try a status card to filter the table. The totals still cover all applications. The pencil edits a record and the trash icon asks for confirmation before deleting it.
 
-Press Ctrl+C to stop Flask. Use only the last command to restart it. Refresh open tabs after restarting.
+Press Ctrl+C to stop Flask. Use only the last command to restart it. Refresh open tabs after restarting and click **Find Jobs** to render the cards again. On Windows, running `python app.py` checks for an existing listener on port 5000 before starting. Stop the previous server with Ctrl+C in its terminal first.
 
 ## Public demo on Render
 
-The demo uses invented companies and simulated AI suggestions. It makes no Gmail, n8n or Ollama requests. The two JSON write endpoints return **403**, even when a request supplies a valid API key. Local mode remains the default outside Render.
+The demo uses invented companies and simulated AI suggestions. It makes no Jooble, Gmail, n8n or Ollama requests. The two JSON write endpoints return **403**, even when a request supplies a valid API key. Local mode remains the default outside Render.
 
 ### Preview without changing your local setup
 
@@ -140,13 +167,13 @@ flowchart LR
 
 ### Configure the tracker key
 
-For a new checkout, generate a local API key with the following command. It creates `.env` exclusively and fails safely if that file already exists. On macOS or Linux replace the Python executable with `.venv/bin/python`.
+For a new checkout without a .env file, generate a local API key with the following command. It creates `.env` exclusively and fails safely if that file already exists. On macOS or Linux replace the Python executable with `.venv/bin/python`.
 
 ```powershell
 .\.venv\Scripts\python.exe -c "import secrets; open('.env', 'x').write('TRACKER_API_KEY=' + secrets.token_hex(32))"
 ```
 
-See [.env.example](.env.example) for the available settings. If you already have a key, reuse it. A blank `TRACKER_API_KEY` disables the JSON endpoints. The optional `SECRET_KEY` signs Flask sessions and defaults to a fresh value on startup. Environment variables take precedence over the file. Restart Flask after changes.
+See [.env.example](.env.example) for the available settings. If a .env file already exists, keep its contents and add a randomly generated tracker key if needed. Keep this key separate from the Jooble key. A blank `TRACKER_API_KEY` disables the JSON endpoints. The optional `SECRET_KEY` signs Flask sessions and defaults to a fresh value on startup. Environment variables take precedence over the file. Restart Flask after changes.
 
 ### Connect Gmail, Ollama and n8n
 
@@ -221,7 +248,7 @@ Both APIs return **400** for invalid input, **401** for a missing or invalid API
 .\.venv\Scripts\python.exe -m unittest discover -v
 ```
 
-On macOS or Linux run `.venv/bin/python -m unittest discover -v`. The suite uses temporary databases and synthetic credentials. It covers CRUD, filters, authentication, retry handling, duplicate prevention, legacy schemas, editable suggestions and review conflicts. It runs without Gmail, n8n or Ollama.
+On macOS or Linux run `.venv/bin/python -m unittest discover -v`. The suite uses temporary databases and synthetic credentials. It covers CRUD, filters, authentication, retry handling, duplicate prevention, legacy schemas, editable suggestions and review conflicts. Job tests mock HTTPS and cover query construction, ranking, eligibility, deduplication, unsafe links, credential handling, caching, limits, confirmation and demo isolation. The suite runs without Jooble, Gmail, n8n or Ollama.
 
 ## Code map
 
@@ -230,6 +257,8 @@ On macOS or Linux run `.venv/bin/python -m unittest discover -v`. The suite uses
 | [app.py](app.py) | Flask routes, request validation, form tokens, SQLite transactions and schema upgrades |
 | [templates/dashboard.html](templates/dashboard.html) | Jinja dashboard, application editor and inbox review dialog |
 | [static/app.js](static/app.js) and [static/style.css](static/style.css) | Interactive forms, filtering, responsive layout and dark theme |
+| [preferences.py](preferences.py), [jobs.py](jobs.py) and [jooble.py](jooble.py) | Saved preferences, posting analysis and local Jooble client |
+| [templates/jobs.html](templates/jobs.html) and [test_jobs.py](test_jobs.py) | Job cards and offline search tests |
 | [test_app.py](test_app.py) | Automated regression tests using Flask's test client |
 
 ## Local privacy and backups

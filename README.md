@@ -65,6 +65,29 @@ Select Yes, No or Unknown for your own future visa sponsorship needs. Missing em
 
 Each local database limits outbound attempts to **80 per UTC day**, including failed requests, across tabs and restarts. Jooble's free limit is 100 per day per country key. Other apps using the same key can consume that allowance. A provider rate-limit response pauses new requests until midnight UTC. Cached results remain available. Each connection has a seven-second socket timeout and no automatic retries. For access errors, check the US key in `.env` and restart Flask. For network errors, try again later.
 
+### Local AI job matching
+
+Save your Job Preferences and click **Find Jobs**. The tracker shows rule-based scores immediately. In local mode, the browser queues one description at a time for Flask to analyze with the installed `qwen2.5:3b` model. Expand a match percentage to see matches, mismatches, uncertainty and points. **Best match** sorts scores high to low after analysis. **Recently updated** sorts by the posting date. A score measures compatibility with your preferences only. It cannot predict your chances of getting hired.
+
+To use Ollama, start the local Ollama app or run `ollama serve`. Check `ollama list` for `qwen2.5:3b`. If missing, install it with `ollama pull qwen2.5:3b`. No cloud AI key is needed. The tracker uses [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs) at `http://127.0.0.1:11434/api/chat`. The model receives the posting title, up to 16 excerpt segments from the first 2,000 characters, and your preferred roles and custom titles. Flask accepts only numbered selections from these lists. The displayed quote comes directly from the excerpt. A suggested role fit is an estimate based on duties. Confirm it against the full posting.
+
+#### How the score works
+
+| Preference | Weight | What earns credit |
+| --- | ---: | --- |
+| Role or custom title | 30 | A preferred phrase in the title or a role linked to a posting excerpt by Ollama. A description-only phrase without a confirmed match earns half. No match found earns zero. |
+| Location | 16 | A saved location appears in the listing location. A generic USA or remote location without a city earns half when the city matters. |
+| Work mode | 16 | The detected mode matches any selected mode. |
+| Employment | 16 | At least one listed type matches a selection. |
+| Work authorization | 12 | One selected program explicitly accepted earns full credit. All explicitly rejected earns zero. Otherwise eligibility remains uncertain. |
+| Future sponsorship | 10 | Only active if you need sponsorship. Explicit support earns full credit, explicit refusal earns zero. |
+
+The tracker divides points earned by the total active weight, multiplies by 100 and rounds to the nearest integer. Empty groups, nationwide location and sponsorship set to No or Unknown are inactive. A mismatch earns zero and unknown information earns half credit as a neutral scoring convention. With no active criteria the score is a neutral 50%. Unknown eligibility always stays **Unknown**. The model cannot change authorization or sponsorship answers.
+
+For example, a Backend role in Boston with matching full-time employment and explicit CPT acceptance earns 30 + 16 + 16 + 12. Hybrid work against a remote-only preference earns zero. Unspecified sponsorship earns 5 of 10 when required. With all groups active, the result is **79%**.
+
+Successful evidence selections stay in local SQLite for 24 hours, keyed by posting, preferences, model and analysis version. Changed preferences or postings trigger a new comparison. Expired entries are removed on subsequent searches. Empty descriptions use rules. If Ollama is offline, times out or returns invalid output, unfinished comparisons keep rule-based scores. Search again to retry. Demo mode shows **Simulated analysis** and never contacts Ollama.
+
 ### Reading the analytics
 
 Weekly activity groups saved applications by the date you applied. It covers seven complete Monday-to-Sunday weeks and the current week through today, using the server's date. Weeks without applications appear as zero. Editing an application date moves the record to the corresponding week.
@@ -258,6 +281,7 @@ On macOS or Linux run `.venv/bin/python -m unittest discover -v`. The suite uses
 | [templates/dashboard.html](templates/dashboard.html) | Jinja dashboard, application editor and inbox review dialog |
 | [static/app.js](static/app.js) and [static/style.css](static/style.css) | Interactive forms, filtering, responsive layout and dark theme |
 | [preferences.py](preferences.py), [jobs.py](jobs.py) and [jooble.py](jooble.py) | Saved preferences, posting analysis and local Jooble client |
+| [matching.py](matching.py) and [test_matching.py](test_matching.py) | Scoring, local Ollama evidence, caching and offline regression tests |
 | [templates/jobs.html](templates/jobs.html) and [test_jobs.py](test_jobs.py) | Job cards and offline search tests |
 | [test_app.py](test_app.py) | Automated regression tests using Flask's test client |
 

@@ -173,6 +173,7 @@ async function findJobs(batch = 0) {
     jobResults.replaceChildren(...page.body.children);
     jobMessage.textContent = jobResults.querySelector(".job-summary div").textContent.trim();
     jobResults.hidden = false;
+    enhanceMatches();
     if (batch) searchForm.scrollIntoView({ block: "start" });
   } catch {
     jobMessage.textContent = "The search could not finish. Check your connection and try again.";
@@ -247,3 +248,52 @@ editor.addEventListener("submit", async event => {
     submit.disabled = false;
   }
 });
+
+function sortMatches() {
+  const grid = jobResults.querySelector(".job-grid");
+  const cards = [...grid.children];
+  const visible = cards.filter(card => !card.hidden).length;
+  const score = card => Number(card.querySelector(".match").dataset.score);
+  const recent = document.querySelector("#match-sort").value === "recent";
+  cards.sort((a, b) => recent
+    ? b.dataset.updated.localeCompare(a.dataset.updated)
+    : score(b) - score(a));
+  cards.forEach((card, index) => {
+    card.hidden = index >= visible;
+    grid.append(card);
+  });
+}
+
+// Show rules immediately. Queue one local inference at a time to limit CPU use.
+async function enhanceMatches() {
+  const state = jobResults.querySelector("#analysis-state");
+  if (!state) return;
+  jobResults.querySelector("#match-sort").onchange = sortMatches;
+  const queue = [...jobResults.querySelectorAll("[data-analysis]")];
+  if (!queue.length) return;
+  let completed = 0;
+  for (const card of queue) {
+    if (!state.isConnected || jobResults.hidden) return;
+    state.textContent = "Comparing descriptions with local Ollama · " + completed + " of " + queue.length;
+    const body = new FormData(searchForm);
+    body.set("id", card.dataset.analysis);
+    try {
+      const response = await fetch(state.dataset.url, {method: "POST", body, signal: AbortSignal.timeout(25000)});
+      if (!response.ok) break;
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const match = page.querySelector(".match");
+      if (!state.isConnected || jobResults.hidden || !match) return;
+      const previous = card.querySelector(".match");
+      match.open = previous.open;
+      previous.replaceWith(match);
+      completed++;
+    } catch {
+      break;
+    }
+  }
+  if (!state.isConnected || jobResults.hidden) return;
+  state.textContent = completed === queue.length
+    ? "Local analysis complete. Expand a score to see the breakdown."
+    : "Local analysis unavailable. Remaining scores use rule-based matching.";
+  if (completed) sortMatches();
+}

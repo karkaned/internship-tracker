@@ -5,6 +5,7 @@ from datetime import date
 from html import unescape
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from matching import compare
 from preferences import OPTIONS
 
 
@@ -125,29 +126,7 @@ def identity_keys(job):
 
 
 def score(job, prefs):
-    """Prefer matches. Keep incomplete postings visible, including unknown eligibility."""
-    points = 0
-    title = job["title"].casefold().replace("-", " ")
-    if any(re.search(r"(?<!\w)" + re.escape(role.casefold().replace("-", " ")) + r"(?!\w)", title)
-           for role in prefs["roles"] + prefs["custom_titles"]):
-        points += 5
-    if not prefs["anywhere_usa"] and any(
-        location.casefold() in job["location"].casefold() for location in prefs["locations"]
-    ):
-        points += 3
-    if job["mode"] in prefs["work_modes"]:
-        points += 3
-    if set(job["employment"]).intersection(prefs["employment_types"]):
-        points += 3
-    eligibility = job["eligibility"]
-    selected = [eligibility[name] for name in prefs["work_authorizations"]]
-    if "Yes" in selected:
-        points += 3
-    elif selected and all(value == "No" for value in selected):
-        points -= 4
-    if prefs["future_sponsorship"] == "Yes":
-        points += {"Yes": 4, "No": -5, "Unknown": 0}[eligibility["Sponsorship"]]
-    return points
+    return compare(job, prefs)["score"]
 
 
 def recommend(jobs, prefs):

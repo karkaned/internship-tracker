@@ -331,3 +331,23 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 @media (max-width: 1090px) and (min-width: 901px), (max-width: 555px) {
   .job-footer .company-search { order: 1; width: 100%; justify-content: center; }
 }
+
+/* Preference compatibility */
+.job-summary label { margin-left: auto; }
+#match-sort { margin-left: 4px; padding: 6px 9px; font-size: 13px; }
+#analysis-state:not(:empty) { color: var(--purple); margin-top: 9px; }
+.match { border-radius: 9px; background: #1e1b30; border: 1px solid #393252; }
+.match summary {
+  display: flex; align-items: center; gap: 8px; list-style: none;
+  padding: 9px 12px; cursor: pointer; flex-wrap: wrap;
+}
+.match summary::-webkit-details-marker { display: none; }
+.match summary b { color: #d4c3ff; }
+.match summary span { font-size: 12px; color: #beb8d7; margin-left: auto; }
+.match svg { color: var(--purple); width: 15px; height: 15px; }
+.match[open] svg { transform: rotate(180deg); }
+.match-body { padding: 0 12px 12px; font-size: 13px; color: #cccadd; }
+.match-body h4 { margin: 10px 0 3px; color: white; }
+.match-body ul { margin: 0; padding-left: 18px; }
+.match-body p { margin-top: 10px; }
+.match-body blockquote { margin: 4px 0; padding-left: 10px; border-left: 2px solid var(--purple); }

@@ -1,4 +1,5 @@
 ﻿import hashlib
+import http.client
 import os
 import secrets
 import socket
@@ -12,6 +13,7 @@ from flask import Flask, abort, flash, g, redirect, render_template, request, se
 import jooble
 from demo import DemoStore, MAX_APPLICATIONS, configure_demo, sample_jobs
 from jobs import recommend
+from matching import analyze_cached_job, prepare_matches
 from preferences import OPTIONS, SPONSORSHIP, load_preferences, save_preferences
 
 TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -289,8 +291,26 @@ def find_jobs():
             listings, info = jooble.search(db, prefs, batch)
         except jooble.SearchError as error:
             return str(error), 503, {"Content-Type": "text/plain", "Cache-Control": "no-store"}
-    html = render_template("jobs.html", jobs=recommend(listings, prefs), info=info)
+    jobs = prepare_matches(db, recommend(listings, prefs), prefs, app.config["DEMO_MODE"])
+    html = render_template("jobs.html", jobs=jobs, info=info)
     return html, 200, {"Cache-Control": "private, no-store"}
+
+
+@app.post("/jobs/analyze")
+def analyze_job():
+    if app.config["DEMO_MODE"]:
+        abort(403)
+    db = get_db()
+    tables = db.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('job_cache','job_analysis')")
+    if tables.fetchone()[0] != 2:
+        abort(404)
+    try:
+        match = analyze_cached_job(db, load_preferences(db), request.form.get("id", ""))
+    except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
+        return "Rule-based matching available", 503
+    if not match:
+        abort(404)
+    return render_template("match.html", match=match), 200, {"Cache-Control": "no-store"}
 
 
 @app.post("/preferences")

@@ -1,0 +1,17 @@
+<details class="match" data-score="{{ match.score }}">
+  <summary>
+    <b>{{ match.score }}% match</b>
+    <span>{{ match.source }}</span>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><use href="#chevron"/></svg>
+  </summary>
+  <div class="match-body">
+    {% for label, items in [('Why it matches', match.matches), ('Preference mismatches', match.mismatches), ('Missing or uncertain', match.unknown)] %}
+      {% if items %}
+        <h4>{{ label }}</h4>
+        <ul>{% for item in items %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% endif %}
+    {% endfor %}
+    {% if match.quote %}<h4>Posting excerpt selected by Ollama</h4><blockquote>{{ match.quote }}</blockquote>{% endif %}
+    <p>Points earned divided by active points. Unknowns earn half credit. Role fit from duties is an estimate.</p>
+  </div>
+</details>
